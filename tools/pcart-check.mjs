@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
+// Runs a game's test/gates.json on PocketCart and reports which gates pass.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { GatesError, INTERFACE, holdPlan, readGates } from "./lib/gates.mjs";
+
+const DEFAULT_URL = "https://game.lywedo.com/";
+const LAG_EVENT = 0xf0;
+const SILENCE = 0.01;
+const SPRITES_PER_LINE = 8;
+const RANDOM_RAM_SEED = 0x5eed;
+const BROWSERS = ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome"];
+const HEADER = 16;
+const MAPPERS = { 0: { name: "NROM", maxSize: HEADER + 32768 + 8192 } };
+const USAGE = "usage: pcart-check.mjs <game-folder> [--url <address>] [--out <folder>] [--only <run>]";
+const PARTIAL = 3;
+
+function fail(message) {
+  console.error(`pcart-check: ${message}`);
+  process.exit(2);
+}
+
+function parseArgs(argv) {
+  const out = { game: null, url: process.env.POCKETCART_URL ?? DEFAULT_URL, out: null, only: null };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--url" || arg === "--out" || arg === "--only") {
+      const value = argv[++i];
+      if (!value) fail(`${arg} needs a value`);
+      out[arg.slice(2)] = value;
+    } else if (arg.startsWith("--")) {
+      fail(`unknown option ${arg}\n${USAGE}`);
+    } else if (out.game) {
+      fail("give one game folder");
+    } else {
+      out.game = arg;
+    }
+  }
+  if (!out.game) fail(USAGE);
+  return out;
+}
+
+function findBrowser() {
+  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    for (const name of BROWSERS) {
+      const path = join(dir, name);
+      if (existsSync(path)) return path;
+    }
+  }
+  return undefined;
+}
+
+// Runs inside the PocketCart page, so it can use nothing from this file.
+async function playOnPocketCart({ rom, options, steps }) {
+  const bench = await window.pocketcartTest.open(rom, options);
+  const out = { link: bench.link, steps: [], events: [], rumbles: [], crashed: null };
+  const countColours = async (png) => {
+    const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    const pixels = new Uint32Array(ctx.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer);
+    const seen = new Set();
+    for (let i = 0; i < pixels.length && seen.size < 64; i++) seen.add(pixels[i]);
+    return seen.size;
+  };
+  try {
+    for (const step of steps) {
+      bench.hold(step.hold2, 2);
+      bench.audio();
+      let spritesPerLine = 0;
+      for (const [frames, held] of step.plan) {
+        bench.hold(held, 1);
+        for (let f = 0; f < frames; f++) {
+          bench.run(1);
+          const now = bench.sprites().maxPerLine;
+          if (now > spritesPerLine) spritesPerLine = now;
+        }
+      }
+      const record = { frame: bench.frame, hash: bench.hash(), swing: bench.audio().swing, spritesPerLine };
+      if (step.shot) {
+        record.png = await bench.png();
+        record.colours = await countColours(record.png);
+      }
+      out.steps.push(record);
+    }
+  } catch (e) {
+    out.crashed = e instanceof Error ? e.message : String(e);
+  }
+  out.events = bench.events();
+  out.rumbles = bench.rumbles();
+  bench.close();
+  return out;
+}
+
+const hex = (n) => n.toString(16).padStart(2, "0");
+const codes = (list) => (list.length ? list.map(hex).join(" ") : "none");
+
+function fingerprint(result) {
+  return JSON.stringify([result.crashed, result.steps.map((s) => [s.frame, s.hash]), result.events, result.rumbles]);
+}
+
+function judgeRun(run, base, again, fills) {
+  const gates = [];
+  const add = (gate, ok, detail) => gates.push({ run: run.name, gate, ok, detail });
+  const expect = run.expect ?? {};
+  const frames = base.steps.at(-1)?.frame ?? 0;
+  add("runs", base.crashed === null, base.crashed === null ? `${frames} frames without a crash` : `crashed: ${base.crashed}`);
+  if (base.crashed !== null) return gates;
+
+  const lag = base.events.filter((e) => e.code === LAG_EVENT);
+  const maxLag = expect.maxLag ?? 0;
+  add("speed", lag.length <= maxLag, lag.length ? `${lag.length} late frames, first at frame ${lag[0].frame} (limit ${maxLag})` : "no late frames");
+
+  const seen = base.events.filter((e) => e.code !== LAG_EVENT).map((e) => e.code);
+  if (expect.events) {
+    const ok = seen.length === expect.events.length && seen.every((c, i) => c === expect.events[i]);
+    add("events", ok, ok ? `events ${codes(seen)}` : `expected events ${codes(expect.events)}, got ${codes(seen)}`);
+  }
+  if (expect.rumbles !== undefined) {
+    add("rumble", base.rumbles.length === expect.rumbles, `${base.rumbles.length} rumbles (expected ${expect.rumbles})`);
+  }
+
+  const limit = expect.spritesPerLine ?? SPRITES_PER_LINE;
+  const worst = Math.max(...base.steps.map((s) => s.spritesPerLine));
+  add("sprites", worst <= limit, `at most ${worst} sprites on one line (limit ${limit})`);
+
+  run.steps.forEach((step, i) => {
+    const got = base.steps[i];
+    if (!got) return;
+    if (step.sound === true) add("sound", got.swing >= SILENCE, `step ${i + 1} should make sound (level ${got.swing.toFixed(3)})`);
+    if (step.sound === false) add("sound", got.swing < SILENCE, `step ${i + 1} should be silent (level ${got.swing.toFixed(3)})`);
+    if (step.shot) add("picture", got.colours >= 2, `shot ${step.shot} shows ${got.colours} colours`);
+  });
+
+  add("repeatable", fingerprint(again) === fingerprint(base), "a second identical run gives the same pictures and events");
+  const differing = fills.filter((f) => fingerprint(f.result) !== fingerprint(base)).map((f) => f.label);
+  const memory = differing.length ? `the run changes when RAM starts as ${differing.join(", ")}` : "the run does not depend on what RAM held at power on";
+  add("memory", differing.length === 0, memory);
+  return gates;
+}
+
+function judgeRom(report, expect) {
+  const gates = [];
+  const add = (gate, ok, detail) => gates.push({ run: "rom", gate, ok, detail });
+  const opens = report.ok && report.platform === "nes";
+  add("opens", opens, report.ok ? `PocketCart reads it as ${report.platform}` : `PocketCart refuses it: ${report.reason}`);
+  if (!opens) return gates;
+  const mapper = MAPPERS[report.mapper];
+  add("mapper", mapper !== undefined, mapper ? `mapper ${report.mapper} (${mapper.name})` : `mapper ${report.mapper} is not one this agent builds for`);
+  if (mapper) add("size", report.size <= mapper.maxSize, `${report.size} bytes (limit ${mapper.maxSize})`);
+  add("link", report.link, report.link ? "carries the PocketCart Link marker" : "the PocketCart Link marker is missing");
+  const battery = expect?.battery ?? false;
+  add("battery", report.battery === battery, `battery save ${report.battery ? "on" : "off"} (expected ${battery ? "on" : "off"})`);
+  return gates;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const folder = resolve(args.game);
+  const gates = readGates(folder);
+  if (args.only && !gates.runs.some((run) => run.name === args.only)) fail(`test/gates.json has no run named ${args.only}`);
+  const romPath = join(folder, gates.rom);
+  if (!existsSync(romPath)) fail(`${romPath} is missing; build the game first`);
+  const rom = readFileSync(romPath).toString("base64");
+  const outDir = resolve(args.out ?? join(folder, "test", "out"));
+  mkdirSync(outDir, { recursive: true });
+
+  const launchArgs = ["--disable-dev-shm-usage"];
+  if (process.env.PCART_NO_SANDBOX === "1") launchArgs.push("--no-sandbox");
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: findBrowser(), args: launchArgs });
+  } catch (e) {
+    const why = e.message.split("\n")[0];
+    fail(`could not start Chromium: ${why}\nSet CHROMIUM_PATH to its program. As root or inside a container, also set PCART_NO_SANDBOX=1.`);
+  }
+  const results = [];
+  const runs = [];
+  let site;
+  let report;
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    try {
+      await page.goto(args.url, { waitUntil: "load", timeout: 60000 });
+      await page.waitForFunction(() => typeof window.pocketcartTest?.open === "function", null, { timeout: 30000 });
+    } catch {
+      fail(`${args.url} did not offer the PocketCart test interface. This tool only tests on PocketCart.`);
+    }
+    site = await page.evaluate(() => ({ version: window.pocketcartTest.version, build: window.pocketcartTest.build ?? "unknown" }));
+    if (site.version !== INTERFACE) fail(`${args.url} speaks test interface ${site.version}; this tool speaks ${INTERFACE}`);
+    console.log(`PocketCart ${args.url} (build ${site.build}, test interface ${site.version})`);
+
+    report = await page.evaluate((data) => window.pocketcartTest.inspect(data), rom);
+    console.log(`ROM ${gates.rom}: ${report.size} bytes, sha256 ${report.sha256}`);
+    results.push(...judgeRom(report, gates.expect));
+
+    if (results.every((g) => g.ok)) {
+      for (const run of gates.runs) {
+        if (args.only && run.name !== args.only) continue;
+        const steps = run.steps.map((step) => ({ plan: holdPlan(step), hold2: step.hold2 ?? [], shot: Boolean(step.shot) }));
+        const play = (options) => page.evaluate(playOnPocketCart, { rom, options, steps });
+        const base = await play({});
+        const again = await play({});
+        const fills = [
+          { label: "all zero", result: await play({ ramFill: 0 }) },
+          { label: "random", result: await play({ ramFill: "random", seed: RANDOM_RAM_SEED }) },
+        ];
+        results.push(...judgeRun(run, base, again, fills));
+        const shots = [];
+        base.steps.forEach((step, i) => {
+          const name = run.steps[i].shot;
+          if (!name || !step.png) return;
+          const file = `${run.name}-${name}.png`;
+          writeFileSync(join(outDir, file), Buffer.from(step.png, "base64"));
+          shots.push(file);
+        });
+        runs.push({
+          name: run.name,
+          crashed: base.crashed,
+          steps: base.steps.map(({ frame, hash, swing, spritesPerLine }) => ({ frame, hash, swing: Number(swing.toFixed(4)), spritesPerLine })),
+          events: base.events,
+          rumbles: base.rumbles,
+          shots,
+        });
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  let current = "";
+  for (const g of results) {
+    if (g.run !== current) console.log(`\n${g.run}`);
+    current = g.run;
+    console.log(`  ${g.ok ? "ok  " : "FAIL"} ${g.gate.padEnd(10)} ${g.detail}`);
+  }
+  const failed = results.filter((g) => !g.ok).length;
+  if (args.only) {
+    console.log(`\n${results.length - failed} of ${results.length} gates passed for the ROM and run ${args.only}.`);
+    console.log("This was a partial run: no report was written, and it does not count as a pass.");
+    process.exit(failed ? 1 : PARTIAL);
+  }
+  const passed = failed === 0;
+  const summary = { tool: "pcart-check", interface: INTERFACE, site: { url: args.url, ...site }, rom: { path: gates.rom, ...report }, passed, gates: results, runs };
+  writeFileSync(join(outDir, "report.json"), `${JSON.stringify(summary, null, 2)}\n`);
+  console.log(`\n${results.length - failed} of ${results.length} gates passed. Report and screenshots: ${outDir}`);
+  process.exit(passed ? 0 : 1);
+}
+
+main().catch((e) => fail(e instanceof GatesError ? e.message : (e.stack ?? String(e))));

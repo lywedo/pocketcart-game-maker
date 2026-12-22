@@ -1,0 +1,28 @@
+PocketCart Agent
+
+Required Notice: Copyright (c) 2026 lywedo (https://game.lywedo.com)
+
+This software is licensed under the PolyForm Noncommercial License 1.0.0
+(LICENSE.md, https://polyformproject.org/licenses/noncommercial/1.0.0),
+except the folder template/, which is licensed under the GNU General Public
+License, version 3 only (template/nes-nrom/LICENSE), so that games built from
+it can be published under that licence.
+
+This project was made with AI assistance.
+
+Third-party material
+
+- template/nes-nrom/tools/font8x8_basic.h
+  font8x8 by Daniel Hepper, public domain, based on public domain VGA fonts
+  by Marcel Sondaar and International Business Machines.
+  https://github.com/dhepper/font8x8
+  The template's background tile sheet (assets/bg.png) is drawn from it.
+
+- cc65 runtime library
+  ROMs built from the template link small parts of the cc65 runtime, which
+  is under the zlib licence. cc65 itself is not included here.
+  https://cc65.github.io/
+
+- playwright-core (Apache License 2.0)
+  Installed by npm for tools/pcart-check.mjs; not included here.
+  https://playwright.dev/

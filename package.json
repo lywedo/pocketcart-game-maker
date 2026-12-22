@@ -1,0 +1,20 @@
+{
+  "name": "pocketcart-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An AI agent workflow that builds original NES games and tests them on PocketCart.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "homepage": "https://game.lywedo.com/",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node tools/pcart-check.mjs",
+    "portable": "node tools/pcart-portable.mjs",
+    "new-game": "node tools/new-game.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

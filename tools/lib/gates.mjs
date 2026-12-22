@@ -1,0 +1,64 @@
+// Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const INTERFACE = 1;
+export const PAD = ["up", "down", "left", "right", "a", "b", "select", "start"];
+const NAME = /^[a-z0-9-]+$/;
+
+export class GatesError extends Error {}
+
+export function readGates(folder) {
+  const path = join(folder, "test", "gates.json");
+  if (!existsSync(path)) throw new GatesError(`${path} is missing`);
+  let gates;
+  try {
+    gates = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw new GatesError(`${path} is not valid JSON: ${e.message}`);
+  }
+  if (gates.interface !== INTERFACE) throw new GatesError(`${path} asks for test interface ${gates.interface}; this tool speaks ${INTERFACE}`);
+  if (typeof gates.rom !== "string") throw new GatesError(`${path} needs "rom", the ROM's path inside the game folder`);
+  if (!Array.isArray(gates.runs) || gates.runs.length === 0) throw new GatesError(`${path} needs at least one run`);
+  const names = new Set();
+  for (const run of gates.runs) {
+    if (typeof run.name !== "string" || !NAME.test(run.name)) throw new GatesError("every run needs a name of lower-case letters, digits and dashes");
+    if (names.has(run.name)) throw new GatesError(`two runs are named ${run.name}`);
+    names.add(run.name);
+    if (!Array.isArray(run.steps) || run.steps.length === 0) throw new GatesError(`run ${run.name} needs steps`);
+    for (const step of run.steps) {
+      const frames = step.mash ?? step.frames;
+      if (!Number.isInteger(frames) || frames < 1) throw new GatesError(`run ${run.name}: every step needs "frames" or "mash" of 1 or more`);
+      for (const b of [...(step.hold ?? []), ...(step.hold2 ?? []), ...(step.buttons ?? [])]) {
+        if (!PAD.includes(b)) throw new GatesError(`run ${run.name}: unknown button ${b}`);
+      }
+      if (step.shot !== undefined && !NAME.test(step.shot)) throw new GatesError(`run ${run.name}: a shot name uses lower-case letters, digits and dashes`);
+    }
+  }
+  return gates;
+}
+
+function xorshift(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return s >>> 0;
+  };
+}
+
+/** A step as a list of [frames, buttons held by player 1]; a mash step becomes its seeded random presses. */
+export function holdPlan(step) {
+  if (step.mash === undefined) return [[step.frames, step.hold ?? []]];
+  const next = xorshift(step.seed ?? 1);
+  const every = step.every ?? 6;
+  const buttons = step.buttons ?? PAD;
+  const plan = [];
+  for (let left = step.mash; left > 0; left -= every) {
+    const bits = next();
+    plan.push([Math.min(every, left), buttons.filter((_, i) => (bits >> i) & 1)]);
+  }
+  return plan;
+}
