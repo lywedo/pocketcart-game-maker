@@ -1,0 +1,37 @@
+{
+  "package": 1,
+  "title": { "en": "PocketCart Template", "zh": "PocketCart 模板" },
+  "author": "lywedo",
+  "year": "2026",
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "shellColor": "#2B4C7E",
+  "tagline": {
+    "en": "Walk to three stars before the time runs out.",
+    "zh": "在时间用完之前走到三颗星星那里。"
+  },
+  "description": {
+    "en": "A tiny placeholder game that shows what the template can do.\nWalk to each of the three stars and press A to collect it. You have 20 seconds.",
+    "zh": "一个小小的占位游戏，用来展示模板的功能。\n走到三颗星星旁边，按 A 收集。你有 20 秒。"
+  },
+  "controls": [
+    { "input": { "en": "D-pad", "zh": "方向键" }, "action": { "en": "Walk", "zh": "行走" } },
+    { "input": { "en": "A", "zh": "A" }, "action": { "en": "Collect the star you touch", "zh": "收集碰到的星星" } },
+    { "input": { "en": "B", "zh": "B" }, "action": { "en": "Give up", "zh": "放弃" } },
+    { "input": { "en": "Start", "zh": "Start" }, "action": { "en": "Start, or go back to the title", "zh": "开始，或返回标题画面" } }
+  ],
+  "capabilities": ["haptics"],
+  "cheats": [
+    {
+      "id": "endless-time",
+      "name": { "en": "Endless time", "zh": "无限时间" },
+      "description": {
+        "en": "The clock stands still while this is on.",
+        "zh": "开启期间，时间不会减少。"
+      },
+      "code": ["03F8:01"]
+    }
+  ],
+  "haptics": { "6": [15, 30, 15], "8": [60, 60, 60, 60, 180] },
+  "screenshots": ["win-play", "win-one-star"]
+}

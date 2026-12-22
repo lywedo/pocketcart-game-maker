@@ -74,21 +74,21 @@ function main() {
     if (!step(p, "new", ["new", rom, "--name", NAME, "--to", join(scratch, "mods")], { files: ["mod.json", "original.nes", ".gitignore", "runs/boot.json"] })) return;
     cpSync(FIXTURES, project, { recursive: true });
 
-    step(p, "scan", ["scan", p], { files: ["analysis/scan/rom.json", "analysis/scan/chr-00.png"], holds: [["analysis/scan/blank.txt", "0x0009C0"]] });
+    step(p, "scan", ["scan", p], { files: ["analysis/scan/rom.json", "analysis/scan/chr-00.png"], holds: [["analysis/scan/blank.txt", "0x000A2C"]] });
     step(p, "play", ["play", p], { files: ["analysis/runs/stars/won.png", "analysis/runs/stars/sheet.png", "analysis/runs/boot/run.json"] });
     step(p, "ram search", ["ram", p, "stars/one-star - stars/at-star = 1", "stars/two-stars - stars/one-star = 1", "stars/won - stars/two-stars = 1"], { says: ["1 of 2048", "$042B"] });
     step(p, "ram --show", ["ram", p, "--show", "0x42B"], { matches: [/stars\/won\s+\d+\s+03/] });
     step(p, "ram refuses an unknown shot", ["ram", p, "stars/nowhere = 1"], { status: 2, says: ["is not a shot"] });
-    step(p, "trace", ["trace", p, "stars", "--writes", "0x42B", "--rom-reads", "0x958-0x962"], {
+    step(p, "trace", ["trace", p, "stars", "--writes", "0x42B", "--rom-reads", "0x9C4-0x9CE"], {
       files: ["analysis/trace/stars/cdl.bin", "analysis/trace/stars/won.txt", "analysis/trace/stars/won-tiles-1000.png"],
       holds: [["analysis/trace/stars/watch.txt", "INC $042B"]],
     });
     step(p, "trace of the first screen", ["trace", p, "boot"], { holds: [["analysis/trace/boot/first-screen.txt", "50 52 45 53 53"]] });
-    step(p, "disasm", ["disasm", p], { says: ["ran as code"], files: ["analysis/disasm/prg-00000-at-8000.s"], holds: [["analysis/disasm/prg-00000-at-8000.s", "file 0x00043C"]] });
-    step(p, "find --text", ["find", p, "--text", "PRESS START"], { says: ["1 match", "0x000958"] });
-    step(p, "find --relative", ["find", p, "--relative", "START"], { says: ["0x00095E"] });
-    step(p, "find --screen", ["find", p, "--screen", "boot/first-screen:13,10,11"], { says: ["0x000958"] });
-    step(p, "find --hex with a wildcard", ["find", p, "--hex", "EE ?? 04"], { says: ["0x00043C", "CPU $842C"] });
+    step(p, "disasm", ["disasm", p], { says: ["ran as code"], files: ["analysis/disasm/prg-00000-at-8000.s"], holds: [["analysis/disasm/prg-00000-at-8000.s", "file 0x000490"]] });
+    step(p, "find --text", ["find", p, "--text", "PRESS START"], { says: ["1 match", "0x0009C4"] });
+    step(p, "find --relative", ["find", p, "--relative", "START"], { says: ["0x0009CA"] });
+    step(p, "find --screen", ["find", p, "--screen", "boot/first-screen:13,10,11"], { says: ["0x0009C4"] });
+    step(p, "find --hex with a wildcard", ["find", p, "--hex", "EE ?? 04"], { says: ["0x000490", "CPU $8480"] });
     step(p, "tiles as text", ["tiles", p, "--at", "0x009010", "--count", "4", "--text"], { says: ["tile 02"] });
     step(p, "tiles as a picture", ["tiles", p, "--at", "0x009010"], { files: ["analysis/tiles/at-009010.png"] });
 

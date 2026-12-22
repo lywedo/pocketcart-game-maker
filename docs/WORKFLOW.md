@@ -10,8 +10,8 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 | 4 | Compile | `build/<name>.nes` from `./pcart node <game folder>/tools/build.mjs` | Machine |
 | 5 | Test | `test/out/report.json` and screenshots from `pcart-check`, every gate passing | Machine |
 | 6 | Playtest | `PLAYTEST.md`: date, minutes played, won or lost, fun from 1 to 5, three notes, "played again without being asked?" | **A person plays it** |
-| 7 | Package | `README.md` for the game, the final report, the ROM's size and sha256 | Agent |
-| 8 | Release | `release/<name>.nes` and the game's entry in `games.json`, from `release-game`; merged to the games repo's main branch, where PocketCart picks it up | **A person says go** |
+| 7 | Package | `game.json`, `assets/cover.png`, `README.md` for the game, the final report, the ROM's size and sha256 | Agent |
+| 8 | Release | The ROM and pictures in `release/` and the game's entry in `games.json`, from `release-game`; merged to the games repo's main branch, where PocketCart picks it up | **A person says go** |
 
 ## Stage notes
 
@@ -21,15 +21,37 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 
 **3. Build.** Start with `./pcart node tools/new-game.mjs <name>`. Replace the placeholder game in `src/main.c`, keep `src/runtime.s`, `src/pcart.c` and `src/pcart.h` unless the game truly needs a change there. Draw art as 128 pixel wide, four colour palette PNG files. Add each asset to `PROVENANCE.md` when you add the file, not at the end.
 
+Wire two extras while you write the game, because a release needs at least one cheat and players notice the other:
+
+- **Haptic cues.** Call `pc_haptic()` at the moments the player should feel, such as a hit, a pickup or a win, with a standard cue from `pcart.h` or one of the game's own ([POCKETCART-LINK.md](POCKETCART-LINK.md)).
+- **Cheat switches.** Read `pc_switch[0]` to `pc_switch[7]` where a cheat changes the rules, for example `if (!pc_switch[0])` around the line that counts the timer down. Read the switch each time it matters, so the cheat can be turned off during play ([PACKAGE.md](PACKAGE.md), Cheats).
+
+Write each cheat into `game.json` now; the tests in stage 5 take its code from there.
+
 **4. Compile.** The build must finish without warnings you have not read. Check the map file (`build/<name>.map`) for how full the program area is; keep a tenth free.
 
 **5. Test.** Run `./pcart node tools/pcart-check.mjs <game folder>`, then `./pcart node tools/pcart-portable.mjs <game folder>`. Fix the game until every gate passes, then open every screenshot and check it by eye: is the goal stated, are the controls shown, is the text inside the safe area, can you tell the player from the background? [GATES.md](GATES.md) lists what the machine checks and what it cannot.
+
+Every cheat needs a run in `test/gates.json` that lists its id under `"cheats"` and shows it working: play the run that normally loses with the cheat on, and expect no lose event. A game with haptic cues states the count of each cue in `expect.haptics`, at least in the win run. If you change a cheat's code or the cues later, run `pcart-check` again; `release-game` compares the report with `game.json`.
 
 **6. Playtest.** Give the person the ROM (they add the `.nes` file to PocketCart with "Add your own game") and the playtest form. Fun below 4 out of 5 means another round on the design, not on the polish. A concept that is still not fun after two rounds is dropped.
 
 **7. Package.** The game's folder must build from a clean clone. Copy the last passing `test/out/` into the commit. Write the game's `README.md`: what it is, controls, how to build, licence (GPL-3.0-only), "made with AI assistance", and the Link extras it uses.
 
-**8. Release.** Only on a person's word. Run `./pcart node tools/release-game.mjs <game folder> --title "<name>" --author <name>` (add `--title-zh`, `--year` and `--color` if wanted). It rebuilds the game, refuses unless `test/out/report.json` is a full pass for those exact bytes and `PLAYTEST.md` exists, then writes `release/<name>.nes` and the game's entry in the repo's `games.json`. Run `./pcart node tools/verify-games.mjs` next; it checks every listed game, rebuilds each one and compares the bytes. Commit the game's folder and `games.json` together. PocketCart reads the games repo's main branch on its own, so the game appears on the site a few minutes after that commit reaches main, with its credit and a link to its source. Nothing on the site needs a deploy. [RELEASING.md](RELEASING.md) has the details, including how to review someone else's pull request.
+Then finish the package by the rules in [PACKAGE.md](PACKAGE.md):
+
+- **`game.json`.** `new-game` copied the template's; rewrite all of it for this game: title, tagline, description and controls in English and Chinese, version, capabilities, cheats, haptic patterns and the screenshots to show. Say only what the game does.
+- **`assets/cover.png`**, 960 by 512. Draw it with a script kept in the game's `art/` folder, or make a plain one with `./pcart node tools/make-cover.mjs <game folder> --shot <name> --force` (`--force` because the template's cover is there). Look at it, and give it a row in `PROVENANCE.md`.
+
+**8. Release.** Only on a person's word. Run `./pcart node tools/release-game.mjs <game folder>`; the title, author and the rest come from `game.json`. It rebuilds the game and refuses, naming each reason, unless:
+
+- `PLAYTEST.md` and the other files of the earlier stages exist;
+- `game.json` follows every rule, has English and Chinese for every text, and no longer has the template's title;
+- the cover is a 960 by 512 PNG and each named screenshot is in `test/out/`;
+- `test/out/report.json` is a full pass for the exact bytes just built;
+- that report has a run for every cheat, with the same code, and shows haptic cues exactly when `capabilities` lists `haptics`.
+
+Then it writes the ROM and pictures into `release/` and the game's entry into the repo's `games.json`. Run `./pcart node tools/verify-games.mjs` next; it repeats these checks for every listed game, rebuilds each one and compares the bytes. Commit the game's folder and `games.json` together. PocketCart reads the games repo's main branch on its own, so the game appears on the site a few minutes after that commit reaches main, with its credit and a link to its source. Nothing on the site needs a deploy. [RELEASING.md](RELEASING.md) has the details, including how to review someone else's pull request.
 
 ## When something goes wrong
 

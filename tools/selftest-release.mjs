@@ -1,20 +1,59 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
-// Runs release-game and verify-games on a throwaway games repo holding the template's placeholder game.
-// The test report it writes stands in for a pcart-check pass; only pcart-check itself plays the game.
+// Runs the release tools on a throwaway games repo holding the template's placeholder game.
+// The test report and pictures it writes stand in for a pcart-check pass; only pcart-check itself plays the game.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPixels, writeIndexed } from "./lib/png.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const NEW_GAME = join(TOOLS, "new-game.mjs");
 const RELEASE = join(TOOLS, "release-game.mjs");
 const VERIFY = join(TOOLS, "verify-games.mjs");
+const COVER = join(TOOLS, "make-cover.mjs");
 const ID = "demo-game";
+const CHEAT_CODE = ["03F8:01"];
+const MANIFEST = {
+  package: 1,
+  title: { en: "Demo Game", zh: "演示游戏" },
+  author: "lywedo",
+  year: "2026",
+  version: "1.0.0",
+  license: "GPL-3.0-only",
+  shellColor: "#A1B2C3",
+  tagline: { en: "A stand-in for the self-test.", zh: "自检用的替身。" },
+  description: { en: "Line one.\nLine two.", ja: "一行目。", zh: "第一行。\n第二行。" },
+  controls: [{ input: { en: "D-pad", zh: "方向键" }, action: { en: "Walk", zh: "行走" } }],
+  capabilities: ["haptics"],
+  cheats: [
+    {
+      id: "endless-time",
+      name: { en: "Endless time", zh: "时间无限" },
+      description: { en: "The timer never runs out.", zh: "计时永不结束。" },
+      code: CHEAT_CODE,
+    },
+  ],
+  haptics: { 16: [40, 60, 120], 6: [10, 30, 10] },
+  screenshots: ["win-play", "win-won"],
+};
+const RUNS = [
+  { name: "win", haptics: [{ frame: 90, code: 6 }], cheats: [] },
+  { name: "endless", haptics: [], cheats: [{ id: "endless-time", code: CHEAT_CODE }] },
+];
 
 let failures = 0;
 let count = 0;
@@ -38,14 +77,32 @@ function step(name, script, args, { status = 0, says = [] } = {}, after = () => 
 }
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+
+function drawPicture(path, width, height) {
+  mkdirSync(dirname(path), { recursive: true });
+  const rows = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => ((x >> 4) + (y >> 4)) % 3),
+  );
+  writeIndexed(path, rows, [
+    [16, 24, 48],
+    [240, 200, 80],
+    [200, 60, 60],
+  ]);
+}
 
 const scratch = mkdtempSync(join(tmpdir(), "pcart-release-"));
 try {
   const repo = join(scratch, "pocketcart-games");
   const game = join(repo, "games", ID);
   const list = join(repo, "games.json");
-  const released = join(game, "release", `${ID}.nes`);
+  const release = join(game, "release");
+  const released = join(release, `${ID}.nes`);
   const report = join(game, "test", "out", "report.json");
+  const manifest = join(game, "game.json");
+  const cover = join(game, "assets", "cover.png");
+  const shot = (name) => join(game, "test", "out", `${name}.png`);
   mkdirSync(join(repo, "games"), { recursive: true });
   const made = node(NEW_GAME, ID, "--to", join(repo, "games"));
   if (made.status !== 0) throw new Error(`new-game failed:\n${made.text}`);
@@ -55,85 +112,300 @@ try {
     if (done.status !== 0) throw new Error(`the build failed:\n${done.text}`);
     return readFileSync(join(game, "build", `${ID}.nes`));
   };
-  const passReport = (forSha) => {
+  const passReport = (forSha, runs = RUNS) => {
     mkdirSync(dirname(report), { recursive: true });
     const gates = [{ run: "rom", gate: "boots", ok: true, detail: "stand-in" }];
-    writeFileSync(report, `${JSON.stringify({ tool: "pcart-check", passed: true, rom: { sha256: forSha }, gates }, null, 2)}\n`);
+    writeJson(report, { tool: "pcart-check", passed: true, rom: { sha256: forSha }, gates, runs });
   };
+  const kept = (paths, work) => {
+    const before = paths.map((path) => [path, existsSync(path) ? readFileSync(path) : null]);
+    work();
+    for (const [path, bytes] of before) bytes === null ? rmSync(path, { force: true }) : writeFileSync(path, bytes);
+  };
+  const withManifest = (change) => {
+    const copy = structuredClone(MANIFEST);
+    change(copy);
+    writeJson(manifest, copy);
+  };
+  const refuses = (name, change, says) =>
+    kept([manifest, cover, report], () => {
+      change();
+      step(name, RELEASE, [game], { status: 1, says }, () => (existsSync(list) ? ["it wrote games.json"] : []));
+    });
+  const refusesText = (name, change, says) => refuses(name, () => withManifest(change), says);
 
   console.log("release-game");
-  step("refuses a game with no playtest and no report", RELEASE, [game], { status: 1, says: ["missing: PLAYTEST.md, test/out/report.json"] });
+  writeJson(manifest, MANIFEST);
+  drawPicture(cover, 960, 512);
+  drawPicture(shot("win-play"), 256, 240);
+  drawPicture(shot("win-won"), 256, 240);
+  step("refuses a game with no playtest and no report", RELEASE, [game], {
+    status: 1,
+    says: ["missing: PLAYTEST.md, test/out/report.json"],
+  });
   writeFileSync(join(game, "PLAYTEST.md"), "# Playtest\n\nStand-in for the self-test.\n");
   passReport("0".repeat(64));
   step("refuses a report about another ROM", RELEASE, [game], { status: 1, says: ["tested a different ROM"] });
   const rom = built();
   passReport(sha(rom));
-  step("asks for a title and author on a first release", RELEASE, [game], { status: 2, says: ["give --title and --author"] });
-  step("refuses an entry PocketCart would not read", RELEASE, [game, "--title", "Demo", "--author", "lywedo", "--year", "26"], {
-    status: 1,
-    says: ["year must be four digits"],
-  });
+  step(
+    "sends the old title and author options to game.json",
+    RELEASE,
+    [game, "--title", "Demo", "--author", "lywedo"],
+    {
+      status: 2,
+      says: [
+        '--title is no longer an option: write the value in game.json as "title"',
+        "--author is no longer an option",
+      ],
+    },
+  );
+  refusesText("refuses an entry PocketCart would not read", (m) => (m.year = "26"), ["year must be four digits"]);
+
+  refuses("refuses a game with no game.json", () => rmSync(manifest), ["game.json is missing"]);
+  refuses("refuses a game.json that is not JSON", () => writeFileSync(manifest, "{"), ["game.json is not valid JSON"]);
+  refusesText("refuses a text with no Chinese", (m) => delete m.tagline.zh, ['tagline needs "zh"']);
+  refuses("refuses a game with no cover", () => rmSync(cover), ["assets/cover.png is missing"]);
+  refuses("refuses a cover of the wrong size", () => drawPicture(cover, 480, 256), [
+    "is 480 by 256; it must be 960 by 512",
+  ]);
+  refuses("refuses a cover cut short", () => writeFileSync(cover, readFileSync(cover).subarray(0, 200)), [
+    "is damaged",
+  ]);
+  refusesText("refuses a screenshot that is not in test/out/", (m) => (m.screenshots = ["nowhere"]), [
+    "test/out/nowhere.png is missing",
+  ]);
+  refusesText("refuses a game with no cheats", (m) => (m.cheats = []), ["cheats must be a list of 1 to 16"]);
+  refusesText("refuses a cheat code it cannot read", (m) => (m.cheats[0].code = ["03f8:1"]), ['code "03f8:1" must be']);
+  refusesText("refuses a cheat that mixes code forms", (m) => m.cheats[0].code.push("SXIOPO"), [
+    "mixes RAM or ROM codes with Game Genie codes",
+  ]);
+  refusesText("refuses a code address outside RAM and ROM", (m) => (m.cheats[0].code = ["0800:01", "7FFF:01"]), [
+    'code "0800:01" has an address PocketCart cannot change',
+    'code "7FFF:01" has an address PocketCart cannot change',
+  ]);
+  refusesText("refuses a compare byte on a RAM address", (m) => (m.cheats[0].code = ["03F8?00:01"]), [
+    'code "03F8?00:01" has a compare byte on a RAM address',
+  ]);
+  refusesText("refuses a cheat no run uses", (m) => (m.cheats[0].id = "moon-jump"), [
+    "no run in the test report uses the cheat moon-jump",
+  ]);
+  refusesText("refuses a cheat tested with another code", (m) => (m.cheats[0].code = ["03F9:01"]), [
+    "used another code for the cheat endless-time",
+  ]);
+  refusesText("refuses a game.json without capabilities", (m) => delete m.capabilities, [
+    'game.json needs "capabilities"',
+  ]);
+  refusesText("refuses an unknown capability", (m) => m.capabilities.push("smell"), ['capabilities names "smell"']);
+  refuses(
+    "refuses cues the capabilities do not name",
+    () => withManifest((m) => ((m.capabilities = []), delete m.haptics)),
+    ["shows haptic cues (1 in all), so capabilities must list"],
+  );
+  refuses(
+    "refuses a haptics capability with no cue in the report",
+    () =>
+      passReport(
+        sha(rom),
+        RUNS.map((run) => ({ ...run, haptics: [] })),
+      ),
+    ["the test report shows no haptic cue"],
+  );
+  refuses(
+    "refuses a report from before cues were recorded",
+    () =>
+      passReport(
+        sha(rom),
+        RUNS.map(({ name }) => ({ name })),
+      ),
+    ["does not record haptic cues"],
+  );
+  refusesText("refuses a haptics table without the capability", (m) => (m.capabilities = []), [
+    'a game with a haptics table must list "haptics"',
+  ]);
+  refusesText("refuses a key PACKAGE.md does not list", (m) => (m.homepage = "x"), ["does not list: homepage"]);
+  refusesText(
+    "refuses a package over 8,192 bytes",
+    (m) => {
+      const filler = (n) => "长".repeat(n);
+      m.cheats = Array.from({ length: 16 }, (_, i) => ({
+        ...m.cheats[0],
+        id: `cheat-${i + 1}`,
+        description: { en: "Long.", zh: filler(160) },
+      }));
+    },
+    ["the limit is 8,192, so shorten its text"],
+  );
+  refusesText("refuses the template's own title", (m) => (m.title.en = "PocketCart Template"), [
+    "title is still the template's",
+  ]);
+  refusesText(
+    "names every problem at once",
+    (m) => {
+      m.version = "one";
+      m.license = "MIT";
+      m.haptics = { 200: [1], 6: [2000] };
+      delete m.author;
+    },
+    ["version must look like", "license must be", 'haptics has "200"', "haptics cue 6", 'game.json needs "author"'],
+  );
+
+  mkdirSync(release, { recursive: true });
+  writeFileSync(join(release, "shot-4.png"), "stale");
   step(
     "writes the release and its games.json entry",
     RELEASE,
-    [game, "--title", "Demo Game", "--author", "lywedo", "--year", "2026", "--color", "#a1b2c3"],
+    [game],
     { says: ["Added demo-game", "verify-games"] },
     () => {
-      const entry = JSON.parse(readFileSync(list, "utf8")).games[0];
+      const entry = readJson(list).games[0];
       const out = [];
       if (!readFileSync(released).equals(rom)) out.push("release/ does not hold the built ROM");
-      if (entry?.sha256 !== sha(rom) || entry?.shellColor !== "#A1B2C3" || entry?.file !== `games/${ID}/release/${ID}.nes`) {
+      if (
+        entry?.sha256 !== sha(rom) ||
+        entry?.shellColor !== "#A1B2C3" ||
+        entry?.file !== `games/${ID}/release/${ID}.nes`
+      ) {
         out.push(`games.json has ${JSON.stringify(entry)}`);
       }
+      const fields = "id,title,titleZh,author,year,file,size,sha256,crc32,mapper,battery,shellColor,package";
+      if (Object.keys(entry).join() !== fields) out.push(`the entry's fields are ${Object.keys(entry)}`);
+      const keys = "v,version,license,title,tagline,description,controls,capabilities,cheats,haptics,cover,screenshots";
+      if (Object.keys(entry.package).join() !== keys) out.push(`the package's keys are ${Object.keys(entry.package)}`);
+      if (Object.keys(entry.package.description).join() !== "en,zh,ja") out.push("the languages are out of order");
+      if (entry.package.cover.sha256 !== sha(readFileSync(cover))) out.push("the entry has the wrong cover");
+      const files = readdirSync(release).sort().join();
+      if (files !== `cover.png,${ID}.nes,shot-1.png,shot-2.png`) out.push(`release/ holds ${files}`);
       return out;
     },
   );
-  step("keeps the listed details on a repeat release", RELEASE, [game], { says: ["Updated demo-game", "same as the one already listed"] }, () =>
-    JSON.parse(readFileSync(list, "utf8")).games[0]?.title === "Demo Game" ? [] : ["the title was lost"],
-  );
+  step("keeps the entry as it is on a repeat release", RELEASE, [game], {
+    says: ["Updated demo-game", "same as the one already listed"],
+  });
 
   console.log("verify-games");
-  step("passes a sound repo, rebuilding the game", VERIFY, [repo], { says: ["ok   demo-game (Demo Game)", "All checks pass."] });
+  step("passes a sound repo, rebuilding the game", VERIFY, [repo], {
+    says: ["ok   demo-game (Demo Game)", "All checks pass."],
+  });
 
-  const good = readFileSync(released);
-  const bad = Buffer.from(good);
-  bad[bad.length - 1] ^= 0xff;
-  writeFileSync(released, bad);
-  step("catches a released file that is not the listed one", VERIFY, [repo, "--no-build"], { status: 1, says: ["says sha256"] });
-  writeFileSync(released, good);
+  const catches = (name, paths, change, says) =>
+    kept(paths, () => {
+      change();
+      step(name, VERIFY, [repo, "--no-build"], { status: 1, says });
+    });
+  const spoil = (path) => {
+    const bytes = readFileSync(path);
+    bytes[bytes.length - 1] ^= 0xff;
+    writeFileSync(path, bytes);
+  };
+  const editEntry = (change) => {
+    const changed = readJson(list);
+    change(changed.games[0]);
+    writeJson(list, changed);
+  };
 
-  writeFileSync(join(game, "release", "extra.nes"), good);
-  step("catches a stray file in release/", VERIFY, [repo, "--no-build"], { status: 1, says: ["may hold only demo-game.nes, not extra.nes"] });
-  rmSync(join(game, "release", "extra.nes"));
+  catches("catches a released file that is not the listed one", [released], () => spoil(released), ["says sha256"]);
+  const extra = join(release, "extra.nes");
+  catches("catches a stray file in release/", [extra], () => writeFileSync(extra, "x"), [
+    `may hold only ${ID}.nes, cover.png, shot-1.png, shot-2.png as plain files, not extra.nes`,
+  ]);
+  const unlisted = join(release, "shot-3.png");
+  catches("catches a screenshot the entry does not list", [unlisted], () => writeFileSync(unlisted, "x"), [
+    "not shot-3.png",
+  ]);
+  const releasedCover = join(release, "cover.png");
+  catches("catches a released picture that was changed", [releasedCover], () => spoil(releasedCover), [
+    "for release/cover.png, the file has",
+  ]);
+  catches("catches an entry edited by hand", [list], () => editEntry((e) => (e.package.tagline.en = "Better!")), [
+    "not what release-game would write now (package.tagline)",
+  ]);
+  catches("catches a package that breaks a rule", [list], () => editEntry((e) => (e.package.script = "x")), [
+    "package has a key docs/PACKAGE.md does not list: script",
+  ]);
+  catches(
+    "catches a game.json changed since the release",
+    [manifest],
+    () => withManifest((m) => (m.version = "1.0.1")),
+    ["not what release-game would write now (package.version)"],
+  );
+  catches("catches a report that no longer proves the cheats", [report], () => passReport(sha(rom), RUNS.slice(0, 1)), [
+    "no run in the test report uses the cheat endless-time",
+  ]);
+  catches("catches a game released before packages", [list], () => editEntry((e) => delete e.package), [
+    "released before packages: add game.json and release again",
+  ]);
 
   mkdirSync(join(repo, "games", "other", "release"), { recursive: true });
-  writeFileSync(join(repo, "games", "other", "release", "other.nes"), good);
-  step("catches a release that games.json does not list", VERIFY, [repo, "--no-build"], { status: 1, says: ["other: has a release/ folder"] });
+  writeFileSync(join(repo, "games", "other", "release", "other.nes"), rom);
+  step("catches a release that games.json does not list", VERIFY, [repo, "--no-build"], {
+    status: 1,
+    says: ["other: has a release/ folder"],
+  });
   rmSync(join(repo, "games", "other"), { recursive: true });
 
   const buildScript = join(game, "tools", "build.mjs");
-  const script = readFileSync(buildScript);
-  appendFileSync(buildScript, "\n");
-  step("will not run changed build files unread", VERIFY, [repo], { status: 1, says: ["tools/build.mjs", "--trust-build-files"] });
-  step("runs them once a person has read them", VERIFY, [repo, "--trust-build-files"], { says: ["All checks pass."] });
-  writeFileSync(buildScript, script);
+  kept([buildScript], () => {
+    appendFileSync(buildScript, "\n");
+    step("will not run changed build files unread", VERIFY, [repo], {
+      status: 1,
+      says: ["tools/build.mjs", "--trust-build-files"],
+    });
+    step("runs them once a person has read them", VERIFY, [repo, "--trust-build-files"], {
+      says: ["All checks pass."],
+    });
+  });
 
   const main = join(game, "src", "main.c");
-  const source = readFileSync(main);
-  appendFileSync(main, "\nconst unsigned char selftest_extra[] = { 1, 2, 3 };\n");
-  step("catches a release that its source no longer builds", VERIFY, [repo], { status: 1, says: ["a clean build does not give the released bytes"] });
-  writeFileSync(main, source);
+  kept([main], () => {
+    appendFileSync(main, "\nconst unsigned char selftest_extra[] = { 1, 2, 3 };\n");
+    step("catches a release that its source no longer builds", VERIFY, [repo], {
+      status: 1,
+      says: ["a clean build does not give the released bytes"],
+    });
+  });
 
-  const text = readFileSync(list, "utf8");
-  const changed = JSON.parse(text);
-  changed.games[0].url = "https://example.invalid/";
-  writeFileSync(list, JSON.stringify(changed));
-  step("catches a field PocketCart does not read", VERIFY, [repo, "--no-build"], { status: 1, says: ["field PocketCart does not read: url"] });
-  writeFileSync(list, text);
+  catches(
+    "catches a field PocketCart does not read",
+    [list],
+    () => editEntry((e) => (e.url = "https://example.invalid/")),
+    ["field PocketCart does not read: url"],
+  );
 
+  console.log("make-cover");
+  step("will not replace a cover by itself", COVER, [game, "--shot", "win-play"], { status: 1, says: ["add --force"] });
+  let first = null;
+  step(
+    "makes a cover in the shell colour from a screenshot",
+    COVER,
+    [game, "--shot", "win-play", "--force"],
+    {},
+    () => {
+      first = readFileSync(cover);
+      const rows = readPixels(first);
+      const out = [];
+      if (rows.length !== 512 || rows[0].length !== 960) out.push(`the cover is ${rows[0].length} by ${rows.length}`);
+      if (rows[0][0] !== 0xa1b2c3) out.push("the background is not the shell colour");
+      const source = readPixels(readFileSync(shot("win-play")));
+      const same = source.every((row, y) => row.every((rgb, x) => rows[16 + y * 2][224 + x * 2] === rgb));
+      if (!same) out.push("the screenshot is not in the middle at twice its size");
+      return out;
+    },
+  );
+  step("makes the same bytes from the same screenshot", COVER, [game, "--shot", "win-play", "--force"], {}, () =>
+    first?.equals(readFileSync(cover)) ? [] : ["the bytes differ"],
+  );
+  step("releases the game with that cover", RELEASE, [game], { says: ["Updated demo-game"] });
+  step("passes the repo with that cover", VERIFY, [repo, "--no-build"], {
+    says: ["All checks pass, without rebuilding."],
+  });
+
+  console.log("an empty repo");
   rmSync(list);
-  rmSync(join(game, "release"), { recursive: true });
-  step("passes a repo with nothing released", VERIFY, [repo], { says: ["absent, so no games are released", "All checks pass."] });
+  rmSync(release, { recursive: true });
+  step("passes a repo with nothing released", VERIFY, [repo], {
+    says: ["absent, so no games are released", "All checks pass."],
+  });
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

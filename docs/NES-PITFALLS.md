@@ -21,12 +21,12 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 12. **Text.** The template's font covers space to underscore (`$20` to `$5F`): capitals, digits and common punctuation. No lower-case letters unless you draw them.
 13. **Safe area.** Old televisions hide the picture's edges. Keep text and anything the player must see inside columns 2 to 29 and rows 2 to 27.
 14. **Program size.** 32 KB. Read `build/<name>.map` and keep a tenth free. C is roomy but slow: keep per-frame loops short, prefer `unsigned char`, avoid multiplication, division and `int` in hot paths, and never use floating point.
-15. **RAM.** 2 KB in all. `$0000` zero page (the runtime and cc65 use about 46 bytes), `$0100` the processor stack, `$0200` the sprite list, `$0300` the palette copy and tile queue, `$0400` to `$06FF` your variables (768 bytes; the linker stops the build if they do not fit), `$0700` to `$07FF` the C stack. Nothing checks the stack while the game runs: deep recursion or big local arrays will run down into your variables.
+15. **RAM.** 2 KB in all. `$0000` zero page (the runtime and cc65 use about 46 bytes), `$0100` the processor stack, `$0200` the sprite list, `$0300` the palette copy and tile queue, `$03F8` to `$03FF` the cheat switches (released cheats name these addresses, so never move them), `$0400` to `$06FF` your variables (768 bytes; the linker stops the build if they do not fit), `$0700` to `$07FF` the C stack. Nothing checks the stack while the game runs: deep recursion or big local arrays will run down into your variables.
 16. **Reserved words.** cc65 treats `near` and `far` as keywords; do not use them as names.
 17. **Randomness.** Seed a small generator from `pc_frames` at the moment the player presses Start. Scripted runs press at fixed frames, so they repeat exactly; a generator seeded from anything else will fail the `repeatable` gate.
 18. **Sound.** `pc_beep()` plays one tone on the first pulse channel and stops by itself. For more, write the sound chip's registers from one place, once per frame. Do not use sampled sound (DMC): it disturbs controller reads.
 19. **Region.** NTSC timing, 60 frames a second. PocketCart does not emulate PAL.
-20. **Link.** Call `pc_event()` for title, start, win and lose. Never branch gameplay on `pc_link`; use it only for extras (rumble, a "LINK ON" badge).
+20. **Link.** Call `pc_event()` for title, start, win and lose. Never branch gameplay on `pc_link`; use it only for extras (haptic cues, a "LINK ON" badge).
 
 ## Before you say "done"
 

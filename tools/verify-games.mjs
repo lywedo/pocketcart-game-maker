@@ -2,19 +2,70 @@
 // Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
 // Checks a pocketcart-games clone before its main branch moves: PocketCart lists whatever main holds within minutes.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "./lib/args.mjs";
 import { shown } from "./lib/gates.mjs";
+import { loadPackage, packageProblems, pictureFacts } from "./lib/package.mjs";
+import { PngError } from "./lib/png.mjs";
 import { ModError } from "./lib/project.mjs";
-import { LIST, ReleaseError, RomError, buildGame, changedBuildFiles, isId, missingFiles, readList, releaseFile, reportProblems, romFacts } from "./lib/release.mjs";
+import {
+  FACTS,
+  LIST,
+  ReleaseError,
+  RomError,
+  buildGame,
+  changedBuildFiles,
+  entryDifferences,
+  gameEntry,
+  isId,
+  missingFiles,
+  readList,
+  releaseFile,
+  reportProblems,
+  romFacts,
+} from "./lib/release.mjs";
 
 const DEFAULT_REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "pocketcart-games");
 const USAGE = `usage: verify-games.mjs [<pocketcart-games folder>] [--no-build] [--trust-build-files]
   --no-build             skip rebuilding each listed game (faster; not enough before a merge)
   --trust-build-files    rebuild games whose tools/ or cfg/ differ from the template, after a person has read them`;
-const FACTS = ["size", "sha256", "crc32", "mapper", "battery"];
+const ANY_PICTURES = ["cover.png", "shot-1.png", "shot-2.png", "shot-3.png", "shot-4.png"];
+const picturesOf =(pkg) => [pkg.cover, ...(pkg.screenshots ?? [])];
+
+function releasedPictureProblems(release, pkg) {
+  return picturesOf(pkg).flatMap((listed) => {
+    const path = join(release, listed.file);
+    if (!existsSync(path)) return [`release/${listed.file} is missing`];
+    try {
+      const facts = pictureFacts(readFileSync(path), listed.file);
+      return ["size", "sha256", "width", "height"]
+        .filter((key) => facts[key] !== listed[key])
+        .map((key) => `${LIST} says ${key} ${listed[key]} for release/${listed.file}, the file has ${facts[key]}`);
+    } catch (e) {
+      if (!(e instanceof PngError)) throw e;
+      return [`release/${listed.file} ${e.message}`];
+    }
+  });
+}
+
+/** Problems with the package of one listed game, and the package its folder gives, for the report's proof rules. */
+function checkPackage(entry, folder) {
+  if (!Object.hasOwn(entry, "package")) {
+    return { problems: ["released before packages: add game.json and release again"], pkg: null };
+  }
+  const { manifest, pkg, problems } = loadPackage(folder);
+  const found = [...problems];
+  if (packageProblems(entry.package).length === 0) {
+    found.push(...releasedPictureProblems(join(folder, "release"), entry.package));
+    const names = pkg ? entryDifferences(entry, gameEntry(entry.id, manifest, entry, pkg)) : [];
+    if (names.length) {
+      found.push(`its entry is not what release-game would write now (${names.join(", ")}); release it again`);
+    }
+  }
+  return { problems: found, pkg };
+}
 
 let args;
 try {
@@ -53,6 +104,8 @@ for (const entry of list?.games ?? []) {
     continue;
   }
   for (const file of missingFiles(folder)) note(id, `${file} is missing`);
+  const { problems: packageFaults, pkg } = checkPackage(entry, folder);
+  for (const p of packageFaults) note(id, p);
   const romPath = join(repo, releaseFile(id));
   let released = null;
   if (!existsSync(romPath)) note(id, `${releaseFile(id)} is missing`);
@@ -61,7 +114,7 @@ for (const entry of list?.games ?? []) {
     try {
       const facts = romFacts(released);
       for (const key of FACTS) if (entry[key] !== facts[key]) note(id, `${LIST} says ${key} ${entry[key]}, the released file has ${facts[key]}`);
-      for (const p of reportProblems(folder, facts.sha256)) note(id, p);
+      for (const p of reportProblems(folder, facts.sha256, pkg)) note(id, p);
     } catch (e) {
       if (!(e instanceof RomError)) throw e;
       note(id, `${releaseFile(id)} is not an NES file PocketCart can read: ${e.message}`);
@@ -92,8 +145,13 @@ for (const dir of readdirSync(join(repo, "games"), { withFileTypes: true })) {
     note(dir.name, `has a release/ folder but is not in ${LIST}`);
     continue;
   }
-  for (const file of readdirSync(release)) {
-    if (file !== `${dir.name}.nes` || !statSync(join(release, file)).isFile()) note(dir.name, `release/ may hold only ${dir.name}.nes, not ${file}`);
+  const pkg = list.games.find((g) => g?.id === dir.name)?.package;
+  const readable = pkg !== undefined && packageProblems(pkg).length === 0;
+  const pictures = readable ? picturesOf(pkg).map((p) => p.file) : pkg === undefined ? [] : ANY_PICTURES;
+  const allowed = [`${dir.name}.nes`, ...pictures];
+  for (const file of readdirSync(release, { withFileTypes: true })) {
+    if (allowed.includes(file.name) && file.isFile()) continue;
+    note(dir.name, `release/ may hold only ${allowed.join(", ")} as plain files, not ${file.name}`);
   }
 }
 

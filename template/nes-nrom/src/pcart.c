@@ -11,6 +11,7 @@
 #define PULSE1_HIGH   (*(unsigned char *)0x4003)
 #define LINK_EVENT    (*(unsigned char *)0x4100)
 #define LINK_RUMBLE   (*(unsigned char *)0x4101)
+#define LINK_HAPTIC   (*(unsigned char *)0x4102)
 
 #define NAMETABLE 0x2000
 #define SHOW_ALL  0x1e
@@ -81,6 +82,12 @@ void __fastcall__ pc_beep(unsigned int period, unsigned char length) {
 void __fastcall__ pc_event(unsigned char code) {
     if (pc_link) {
         LINK_EVENT = code;
+    }
+}
+
+void __fastcall__ pc_haptic(unsigned char cue) {
+    if (pc_link >= 2) {
+        LINK_HAPTIC = cue;
     }
 }
 

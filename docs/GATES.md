@@ -12,7 +12,7 @@ It reads `<game>/test/gates.json`, opens PocketCart in the container's headless 
 |---|---|
 | 0 | Every gate of every run passed |
 | 1 | At least one gate failed |
-| 2 | The tool could not run (no PocketCart, no ROM, a bad `gates.json`, an unknown run name) |
+| 2 | The tool could not run (no PocketCart, or one too old to record haptic cues and apply cheats; no ROM; a bad `gates.json`; an unknown run name; a cheat that `game.json` does not have) |
 | 3 | `--only` was used and that run passed. This is never a full result |
 
 `--only <run>` plays a single run while you are fixing it. It writes screenshots but no report, and it can never exit 0.
@@ -33,14 +33,16 @@ For each run in `gates.json`:
 
 | Gate | Passes when |
 |---|---|
+| `cheats` | PocketCart could read every code line of the run's cheats. Only for a run that lists `cheats`; when it fails, the run is not played |
 | `runs` | The game plays every step without crashing the emulator |
 | `speed` | The game finished every frame in time. The template reports each late frame through Link; the limit is 0 unless `maxLag` says otherwise |
 | `events` | The Link events the game reported are exactly the list in `expect.events`, in order |
 | `rumble` | The number of rumble requests equals `expect.rumbles` |
+| `haptics` | The haptic cues the game sent match `expect.haptics` exactly: each code as often as stated, and no code that is not listed |
 | `sprites` | No screen line ever carried more than 8 sprites (checked every frame). More than 8 means some vanish on a real console |
 | `sound` | A step marked `"sound": true` made sound; one marked `"sound": false` was silent |
 | `picture` | Every screenshot shows at least two colours (not a blank screen) |
-| `repeatable` | Playing the run a second time gives the same pictures and events |
+| `repeatable` | Playing the run a second time gives the same pictures, events, rumbles and haptic cues |
 | `memory` | The run is the same whether the console's RAM starts as `$FF` in every byte (PocketCart's default), as all zeros or as random bytes, so the game reads nothing it did not set first |
 
 ## What only a person can check
@@ -71,7 +73,17 @@ For each run in `gates.json`:
         { "frames": 2, "hold": ["a"] },
         { "frames": 10, "sound": true }
       ],
-      "expect": { "events": [1, 2, 16], "rumbles": 1 }
+      "expect": { "events": [1, 2, 16], "haptics": { "6": 1 } }
+    },
+    {
+      "name": "cheat-endless-time",
+      "cheats": ["endless-time"],
+      "steps": [
+        { "frames": 30 },
+        { "frames": 2, "hold": ["start"] },
+        { "frames": 1300, "shot": "still-playing" }
+      ],
+      "expect": { "events": [1, 2] }
     }
   ]
 }
@@ -85,6 +97,8 @@ For each run in `gates.json`:
 - `"sound": true` or `false` checks the sound made during that step.
 - A **mash step** presses random buttons: `{ "mash": 7200, "seed": 7, "every": 5 }` plays 7200 frames and picks a new random set of buttons every 5 frames. The same seed always gives the same presses. `"buttons": [...]` limits which buttons are used.
 - `expect.events` lists the Link event codes the run must report, as numbers (16 is `$10`). Late-frame events are counted by `speed` and are not part of this list.
+- `expect.haptics` counts haptic cues: each key is a cue code in decimal, in quotes, and its value is how many times the run must send it. `{}` means the run sends none. Leave the field out where the count does not matter, such as a soak run. The codes are in [POCKETCART-LINK.md](POCKETCART-LINK.md).
+- `cheats` lists cheat ids from the game's `game.json` (see [PACKAGE.md](PACKAGE.md)). `pcart-check` switches them on through PocketCart's own cheat engine before the first step, and they stay on for the whole run, in every replay of it.
 - `expect.rumbles`, `expect.maxLag` and `expect.spritesPerLine` are optional.
 
 ## The runs every game needs
@@ -93,11 +107,25 @@ For each run in `gates.json`:
 2. **win**: the shortest scripted path from the title to the win screen and back to the title.
 3. **lose**: at least one scripted way to lose. If the game can time out, script that too.
 4. **soak**: at least two minutes (7200 frames) of mashing after the title.
+5. **One run for each cheat**: play what the cheat changes and expect the changed outcome. The best proof is the losing run repeated with the cheat on, now without the lose event.
 
 Press a button for 2 frames, not 1, and leave 2 free frames between presses of the same button; the game sees a press only when the button goes from up to down between two frames it reads.
 
+## What the report holds
+
+`test/out/report.json` lists every gate under `gates`, and under `runs` what each run did. The release tools read these fields, which every run has:
+
+| Field | What |
+|---|---|
+| `name` | The run's name |
+| `cheats` | The cheats that were on, as `{ "id": "endless-time", "code": ["03F8:01"] }`; empty when there were none |
+| `events`, `haptics` | Every Link event and haptic cue the game sent, as `{ "frame": 118, "code": 6 }` |
+| `rumbles` | Every rumble request, as `{ "frame": 118, "frames": 4 }` |
+
 ## Reading a failure
 
+- `cheats` names the code PocketCart could not read. Compare it with the two forms in [PACKAGE.md](PACKAGE.md).
+- `haptics` shows the expected and the recorded counts, by decimal cue code. No cues at all usually means the game calls `pc_rumble()` or the site's Link is older than version 2.
 - `events` shows what was expected and what arrived, as hexadecimal codes. A missing event usually means the scripted presses did not reach the goal: look at the screenshots of the steps before it.
 - `speed` names the first late frame. Open the step that covers that frame and look for the heavy work: too many sprites built in C, a screen-sized loop while the picture is on.
 - `memory` means a variable is read before it is set. The template clears all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
@@ -109,4 +137,8 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 ./pcart node tools/pcart-portable.mjs <game folder>
 ```
 
-This replays the same runs, both players' buttons included, in Mesen, a very accurate emulator with no Link port. It passes when the game keeps running, never runs late, reads no memory it never wrote, and sees Link as absent. It cannot check events, because the events travel over Link. PocketCart's verdict decides whether a game ships; this check shows the ROM is also a healthy NES program anywhere else.
+This replays the same runs, both players' buttons included, in Mesen, a very accurate emulator with no Link port. It passes when the game keeps running, never runs late, reads no memory it never wrote, and sees Link as absent. It cannot check events or haptic cues, because they travel over Link.
+
+A run with cheats is played with its RAM codes (addresses below `$0800`) written after every frame, as PocketCart does. The check shows the game stays healthy with the cheat on, not that the cheat works. A run whose cheat uses a ROM code or a Game Genie code is not played here; the tool prints `skip` for it and leaves it out of the count.
+
+PocketCart's verdict decides whether a game ships; this check shows the ROM is also a healthy NES program anywhere else.

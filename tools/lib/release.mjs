@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GatesError, readGates } from "./gates.mjs";
 import { RomError, readRom } from "./ines.mjs";
+import { COLOUR, NAME, SHA256, YEAR, packageProblems, proofProblems, textProblem } from "./package.mjs";
 import { hashes } from "./project.mjs";
 
 export const LIST = "games.json";
@@ -25,25 +26,43 @@ export const NEEDED = [
 ];
 // These run on the machine that builds the game, so a change to them is read by a person first.
 export const RUN_ON_BUILD = ["tools", "cfg"];
-const MAX_TEXT = 60;
-const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const SHA256 = /^[0-9a-f]{64}$/;
+export const FACTS = ["size", "sha256", "crc32", "mapper", "battery"];
+const MAX_LIST_BYTES = 2 * 1024 * 1024;
 const CRC32 = /^[0-9A-F]{8}$/;
-const COLOUR = /^#[0-9A-F]{6}$/;
-const YEAR = /^\d{4}$/;
-const UNSAFE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-const FIELDS = ["id", "title", "titleZh", "author", "year", "file", "size", "sha256", "crc32", "mapper", "battery", "shellColor"];
+const FIELDS = ["id", "title", "titleZh", "author", "year", "file", ...FACTS, "shellColor", "package"];
 
 export class ReleaseError extends Error {}
 
-export const isId = (id) => typeof id === "string" && id.length <= 40 && ID.test(id);
+export const isId = (id) => typeof id === "string" && id.length <= 40 && NAME.test(id);
 export const releaseFile = (id) => `games/${id}/release/${id}.nes`;
 
-export function textProblem(value, what) {
-  if (typeof value !== "string" || value.trim() !== value) return `${what} must be text with no spaces at either end`;
-  if (value.length === 0 || value.length > MAX_TEXT) return `${what} must be 1 to ${MAX_TEXT} characters`;
-  if (UNSAFE.test(value)) return `${what} must not hold control characters or line breaks`;
-  return null;
+export function gameEntry(id, manifest, facts, pkg) {
+  return {
+    id,
+    title: manifest.title.en,
+    titleZh: manifest.title.zh,
+    author: manifest.author,
+    ...(manifest.year === undefined ? {} : { year: manifest.year }),
+    file: releaseFile(id),
+    ...Object.fromEntries(FACTS.map((key) => [key, facts[key]])),
+    ...(manifest.shellColor === undefined ? {} : { shellColor: manifest.shellColor }),
+    package: pkg,
+  };
+}
+
+/** Names the parts of an entry that release-game would write differently; a changed key order counts. */
+export function entryDifferences(entry, expected) {
+  const differing = (a, b) => {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+    return keys.filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
+  };
+  const names = differing(entry, expected).flatMap((key) => {
+    if (key !== "package") return [key];
+    const inside = differing(entry.package, expected.package).map((part) => `package.${part}`);
+    return inside.length ? inside : ["the order of package"];
+  });
+  if (names.length === 0 && JSON.stringify(entry) !== JSON.stringify(expected)) return ["the order of its fields"];
+  return names;
 }
 
 /** What is wrong with one games.json entry, by the rules PocketCart reads it with, plus a fixed field order. */
@@ -70,6 +89,7 @@ export function entryProblems(entry) {
   if (!Number.isInteger(entry.mapper) || entry.mapper < 0 || entry.mapper > 255) out.push("mapper must be a whole number from 0 to 255");
   if (typeof entry.battery !== "boolean") out.push("battery must be true or false");
   if ("shellColor" in entry && !(typeof entry.shellColor === "string" && COLOUR.test(entry.shellColor))) out.push("shellColor must look like #1A2B3C");
+  if ("package" in entry) out.push(...packageProblems(entry.package));
   return out;
 }
 
@@ -96,10 +116,14 @@ export function readList(repo) {
     if (isId(entry?.id)) seen.add(entry.id);
     for (const p of entryProblems(entry)) problems.push(`${name}: ${p}`);
   });
+  problems.push(...listSizeProblems(statSync(path).size));
   return { list, problems };
 }
 
 export const listText = (list) => `${JSON.stringify(list, null, 2)}\n`;
+
+export const listSizeProblems = (bytes) =>
+  bytes > MAX_LIST_BYTES ? [`${LIST} is ${bytes} bytes; PocketCart reads at most ${MAX_LIST_BYTES}`] : [];
 
 /** The facts games.json records about a ROM, read from its bytes. */
 export function romFacts(bytes) {
@@ -138,8 +162,8 @@ export function buildGame(folder) {
   return { rom: gates.rom, bytes: readFileSync(path) };
 }
 
-/** What stops test/out/report.json from proving this exact ROM passed every gate. */
-export function reportProblems(folder, sha256) {
+/** What stops test/out/report.json from proving this exact ROM passed every gate and does what its package claims. */
+export function reportProblems(folder, sha256, pkg = null) {
   const path = join(folder, "test", "out", "report.json");
   if (!existsSync(path)) return ["test/out/report.json is missing: run pcart-check"];
   let report;
@@ -153,6 +177,7 @@ export function reportProblems(folder, sha256) {
   if (report.passed !== true) out.push("test/out/report.json does not record a full pass");
   if (report.rom?.sha256 !== sha256) out.push(`test/out/report.json tested a different ROM (sha256 ${report.rom?.sha256 ?? "missing"}): run pcart-check again`);
   if (!Array.isArray(report.gates) || report.gates.length === 0 || report.gates.some((g) => !g.ok)) out.push("test/out/report.json lists a gate that did not pass");
+  if (pkg) out.push(...proofProblems(report, pkg));
   return out;
 }
 

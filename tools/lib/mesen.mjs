@@ -27,6 +27,22 @@ local function hold(one, two)
 end
 `;
 
+const RAM_CODE = /^([0-9A-F]{4})(?:\?([0-9A-F]{2}))?:([0-9A-F]{2})$/;
+const RAM_END = 0x0800;
+
+/** Lua that writes RAM cheats after every frame, or null when a line is a ROM code, which this cannot apply. */
+export function cheatLua(lines) {
+  const writes = [];
+  for (const line of lines) {
+    const [, address, compare, value] = RAM_CODE.exec(line) ?? [];
+    if (address === undefined || parseInt(address, 16) >= RAM_END) return null;
+    const write = `emu.write(0x${address}, 0x${value}, emu.memType.nesMemory)`;
+    const when = `emu.read(0x${address}, emu.memType.nesMemory) == 0x${compare}`;
+    writes.push(compare === undefined ? `  ${write}` : `  if ${when} then ${write} end`);
+  }
+  return writes.length ? `emu.addEventCallback(function()\n${writes.join("\n")}\nend, emu.eventType.endFrame)\n` : "";
+}
+
 /** `files` lets the script write to disk, which Mesen forbids unless its settings allow it. */
 export function runMesen(mesen, rom, lua, { seconds = 120, files = false } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "pcart-mesen-"));

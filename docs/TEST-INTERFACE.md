@@ -65,11 +65,15 @@ interface BenchOptions {
 | `sprites()` | `{ height, shown, visible, maxPerLine }` for the current frame. While the game has sprites switched off, `shown` is false and the counts are 0 |
 | `events()` | Link events since the last call: `{ frame, code }` |
 | `rumbles()` | Link rumble requests since the last call: `{ frame, frames }` |
+| `haptics()` | Link haptic cues since the last call: `{ frame, code }` |
+| `cheats(codes)` | Switches on the cheats in `codes`, an array with one string per cheat and `\n` between a cheat's lines. They go through the site's own cheat engine, the one that runs codes a player types. Returns the strings it could not read; an empty array means all are on |
 | `audio()` | Sound since the last call: `{ samples, swing, rms }`. `swing` is the distance between the loudest and quietest sample; under 0.01 is silence. The first 8 frames after power on or `load` are left out |
 | `save()` / `load(state)` | A full save state and its return |
 | `close()` | Lets go of the game |
 
-`hash()` and the pictures depend only on the ROM, the RAM fill and the buttons held on each frame, so two runs with the same inputs match exactly.
+`hash()` and the pictures depend only on the ROM, the RAM fill, the cheats and the buttons held on each frame, so two runs with the same inputs match exactly.
+
+`haptics()` and `cheats()` came later than the rest without changing the version number, because they change no older member. Before using one, check that the bench has it: `typeof bench.haptics === "function"`.
 
 ## Using it from a tool
 

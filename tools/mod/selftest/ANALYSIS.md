@@ -34,4 +34,4 @@ stateDiagram-v2
 
 | File offset | What | How it was found | Sure? |
 |---|---|---|---|
-| 0x000958 | "PRESS START" as plain ASCII | `find --text` | measured |
+| 0x0009C4 | "PRESS START" as plain ASCII | `find --text` | measured |

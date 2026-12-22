@@ -11,6 +11,8 @@ export function shown(path) {
 }
 export const PAD = ["up", "down", "left", "right", "a", "b", "select", "start"];
 const NAME = /^[a-z0-9-]+$/;
+const CUE = /^[1-9]\d{0,2}$/;
+const LAST_CUE = 127;
 
 export class GatesError extends Error {}
 
@@ -32,8 +34,61 @@ export function readGates(folder) {
     if (names.has(run.name)) throw new GatesError(`two runs are named ${run.name}`);
     names.add(run.name);
     checkSteps(run.name, run.steps);
+    checkCheatIds(run.name, run.cheats);
+    checkCueCounts(run.name, run.expect?.haptics);
   }
   return gates;
+}
+
+function checkCheatIds(name, ids) {
+  if (ids === undefined) return;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !NAME.test(id))) {
+    throw new GatesError(`run ${name}: "cheats" is a list of cheat ids from game.json`);
+  }
+  if (new Set(ids).size !== ids.length) throw new GatesError(`run ${name} lists a cheat twice`);
+}
+
+function checkCueCounts(name, counts) {
+  if (counts === undefined) return;
+  if (counts === null || typeof counts !== "object" || Array.isArray(counts)) {
+    throw new GatesError(`run ${name}: "haptics" is an object of cue codes and counts, such as { "6": 3 }`);
+  }
+  for (const [code, count] of Object.entries(counts)) {
+    if (!CUE.test(code) || Number(code) > LAST_CUE) {
+      throw new GatesError(`run ${name}: haptic cue "${code}" is not a decimal code from 1 to ${LAST_CUE}`);
+    }
+    if (!Number.isInteger(count) || count < 0) {
+      throw new GatesError(`run ${name}: the count of haptic cue ${code} must be a whole number`);
+    }
+  }
+}
+
+function packageCheats(folder) {
+  const path = join(folder, "game.json");
+  if (!existsSync(path)) throw new GatesError(`${shown(path)} is missing, but test/gates.json uses its cheats`);
+  let cheats;
+  try {
+    cheats = JSON.parse(readFileSync(path, "utf8"))?.cheats;
+  } catch (e) {
+    throw new GatesError(`${shown(path)} is not valid JSON: ${e.message}`);
+  }
+  if (!Array.isArray(cheats)) throw new GatesError(`${shown(path)} has no "cheats" list`);
+  return cheats;
+}
+
+/** Each run's cheats as [{ id, code: [lines] }], looked up in the game's game.json and keyed by run name. */
+export function cheatsByRun(folder, gates) {
+  const listed = gates.runs.some((run) => run.cheats?.length) ? packageCheats(folder) : [];
+  const find = (run, id) => {
+    const cheat = listed.find((c) => c?.id === id);
+    if (!cheat) throw new GatesError(`run ${run.name} uses the cheat ${id}, which game.json does not have`);
+    const { code } = cheat;
+    if (!Array.isArray(code) || code.length === 0 || code.some((line) => typeof line !== "string")) {
+      throw new GatesError(`game.json: the cheat ${id} needs "code", a list of code lines`);
+    }
+    return { id, code: [...code] };
+  };
+  return new Map(gates.runs.map((run) => [run.name, (run.cheats ?? []).map((id) => find(run, id))]));
 }
 
 export function checkSteps(name, steps) {

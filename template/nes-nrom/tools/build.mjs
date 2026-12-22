@@ -14,6 +14,7 @@ const GAME = "pocketcart-template";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUILD = "build";
 const TARGET = ["-t", "nes"];
+const NOT_TILES = ["cover"];
 
 function fail(message) {
   console.error(`build: ${message}`);
@@ -36,7 +37,7 @@ function named(folder, ending) {
 }
 
 function build() {
-  const sheets = named("assets", ".png");
+  const sheets = named("assets", ".png").filter((name) => !NOT_TILES.includes(name));
   const assembly = named("src", ".s");
   const c = named("src", ".c");
   const twice = c.find((name) => assembly.includes(name));

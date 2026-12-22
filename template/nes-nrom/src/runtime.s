@@ -10,7 +10,7 @@
 .exportzp _pc_frames, _pc_lag, _pc_link
 .exportzp _pc_ppu_ctrl, _pc_ppu_mask, _pc_scroll_x, _pc_scroll_y
 .exportzp _pc_pal_dirty, _pc_vbuf_len, _pc_oam_first
-.export _pc_oam, _pc_pal, _pc_vbuf
+.export _pc_oam, _pc_pal, _pc_vbuf, _pc_switch
 
 .import _main, copydata, initlib, popa, incsp3
 .import __RAM_START__, __RAM_SIZE__, __STACKSIZE__
@@ -40,6 +40,7 @@ EV_LAG       = $f0
 
 ; Sized so that sprites, a palette change and a full buffer all fit in one vertical blank.
 VBUF_SIZE = 72
+SWITCHES  = 8
 
 .segment "HEADER"
     .byte "NES", $1a
@@ -76,6 +77,11 @@ _pc_oam:        .res 256
 .segment "SYSBSS"
 _pc_pal:        .res 32
 _pc_vbuf:       .res VBUF_SIZE
+_pc_switch:     .res SWITCHES
+
+; Released cheats name these addresses ($03F8 to $03FF), so the linker map pins them.
+.segment "SWITCHPORT"
+switch_port:    .res SWITCHES
 
 .segment "RODATA"
 ; PocketCart switches the Link port on only for a game that carries this text.
@@ -259,13 +265,20 @@ irq:
     rti
 
 ; void pc_frame(void): hands the finished frame to the next vertical blank,
-; waits for it, then reads both controllers.
+; waits for it, then takes in the cheat switches and reads both controllers.
 _pc_frame:
     lda #$01
     sta nmi_ready
 @wait:
     lda nmi_ready
     bne @wait
+
+    tax                         ; X = 0. Unrolled: 98 cycles in place of 170
+.repeat SWITCHES, n
+    lda switch_port+n
+    sta _pc_switch+n
+    stx switch_port+n           ; a cheat that is still on writes it again before the next frame
+.endrepeat
 
     lda _pc_pad
     sta pad_prev

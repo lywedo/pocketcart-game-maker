@@ -9,6 +9,8 @@
 #define STEP       2
 #define EV_STAR    0x10
 
+#define SWITCH_ENDLESS_TIME 0
+
 #define SPR_PLAYER 0x01
 #define SPR_STAR   0x02
 
@@ -89,6 +91,9 @@ static void show_over(unsigned char won) {
     pc_oam_begin();
     pc_screen_on();
     pc_event(won ? EV_WIN : EV_LOSE);
+    if (won) {
+        pc_haptic(HAPTIC_WIN);
+    }
     state = OVER;
 }
 
@@ -118,7 +123,7 @@ static void play(void) {
                 digit[0] = '0' + score;
                 pc_put(9, 3, digit);
                 pc_beep(score == STARS ? TONE_WIN : TONE_STAR, 4);
-                pc_rumble(4);
+                pc_haptic(HAPTIC_PICKUP);
                 pc_event(EV_STAR);
             }
         }
@@ -129,7 +134,9 @@ static void play(void) {
         show_over(1);
         return;
     }
-    --time_left;
+    if (!pc_switch[SWITCH_ENDLESS_TIME]) {
+        --time_left;
+    }
     if ((pc_pad_new & PAD_B) || time_left == 0) {
         show_over(0);
     }

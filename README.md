@@ -12,7 +12,7 @@ The repo holds four things:
 - **Test tools** ([tools/](tools/)): `pcart-check` plays a game's scripted runs on PocketCart and reports which gates pass.
 - **Mod tools** ([tools/pcart-mod.mjs](tools/pcart-mod.mjs)): play a game by script, search its memory, trace its code, find its text and data, apply a list of changes and prove them on PocketCart.
 
-Finished original games are published with their full source in [pocketcart-games](https://github.com/lywedo/pocketcart-games), and PocketCart reads that repo live: a game is on the site a few minutes after its release reaches the main branch ([docs/RELEASING.md](docs/RELEASING.md)). Games you change are never published: they stay in a private folder on your machine.
+Finished original games are published with their full source in [pocketcart-games](https://github.com/lywedo/pocketcart-games). Each is a package: the ROM with a cover, English and Chinese text, a controls list, cheats and haptic patterns ([docs/PACKAGE.md](docs/PACKAGE.md)). PocketCart reads that repo live: a game is on the site a few minutes after its release reaches the main branch ([docs/RELEASING.md](docs/RELEASING.md)). Games you change are never published: they stay in a private folder on your machine.
 
 ## PocketCart is required
 
@@ -84,13 +84,14 @@ Limits: NES only, and so far used on mapper 0 games; bank-switched games are sup
 | `tools/pcart-check.mjs <game>` | Runs `test/gates.json` on PocketCart: boots, scripted win and lose runs, a random-input soak, late frames, sprites per line, sound, repeatability, and that nothing depends on what RAM held at power on |
 | `tools/pcart-portable.mjs <game>` | Second opinion: replays the same runs in Mesen to show the ROM also runs away from PocketCart and reads no memory it never wrote |
 | `tools/new-game.mjs <name>` | Copies the template into the games repo under a new name |
-| `tools/release-game.mjs <game>` | Rebuilds a finished game, checks its report is a full pass for those exact bytes, and writes its released ROM and its entry in the games repo's `games.json` |
-| `tools/verify-games.mjs [<games repo>]` | Checks the games repo before anything reaches main, where PocketCart reads it live: every entry, every released file, every test report, a byte-identical rebuild of each game, and no stray files |
-| `tools/selftest-release.mjs` | Runs the two release tools on a throwaway games repo holding the template's placeholder game |
+| `tools/make-cover.mjs <game> --shot <name>` | Makes a plain 960 by 512 cover from one of the game's own test screenshots |
+| `tools/release-game.mjs <game>` | Rebuilds a finished game, checks its `game.json` and pictures, checks its report is a full pass for those exact bytes that also proves its cheats and haptics, and writes its ROM and pictures into `release/` and its entry into the games repo's `games.json` |
+| `tools/verify-games.mjs [<games repo>]` | Checks the games repo before anything reaches main, where PocketCart reads it live: every entry and package, every released file, every test report, a byte-identical rebuild of each game, and no stray files |
+| `tools/selftest-release.mjs` | Runs the release and cover tools on a throwaway games repo holding the template's placeholder game |
 | `tools/pcart-mod.mjs check <project>` | For a changed game: rebuilds it from the original, checks that both patches reproduce it, plays every run on the original and on the changed ROM on PocketCart, and tests what each change was expected to do |
 | `tools/selftest-mod.mjs` | Runs every mod command on the template's own placeholder game, start to finish |
 
-Details are in [docs/GATES.md](docs/GATES.md) and [docs/MODDING.md](docs/MODDING.md).
+Details are in [docs/GATES.md](docs/GATES.md), [docs/PACKAGE.md](docs/PACKAGE.md) and [docs/MODDING.md](docs/MODDING.md).
 
 ## Licence
 

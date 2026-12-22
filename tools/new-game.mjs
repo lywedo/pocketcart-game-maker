@@ -12,7 +12,7 @@ const TEMPLATE = resolve(HERE, "..", "template", "nes-nrom");
 const DEFAULT_SHELF = resolve(HERE, "..", "..", "pocketcart-games", "games");
 const PLACEHOLDER = "pocketcart-template";
 const LEFT_BEHIND = new Set(["build", "out"]);
-const RENAMED_IN = [join("tools", "build.mjs"), join("test", "gates.json")];
+const RENAMED_IN = [join("tools", "build.mjs"), join("test", "gates.json"), "game.json"];
 
 function fail(message) {
   console.error(`new-game: ${message}`);
@@ -44,3 +44,4 @@ for (const file of RENAMED_IN) {
 }
 console.log(`Created ${shown(target)}`);
 console.log(`Next: write ${basename(target)}/IDEA.md, then follow docs/WORKFLOW.md.`);
+console.log("Its game.json and assets/cover.png are still the template's; replace both before stage 8.");

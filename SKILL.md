@@ -21,7 +21,8 @@ Read these before you make a game:
 3. [docs/NES-PITFALLS.md](docs/NES-PITFALLS.md): the hardware rules. Go through the list before you call any build done.
 4. [docs/ORIGINALITY.md](docs/ORIGINALITY.md): what may be borrowed and what must be new.
 5. [docs/POCKETCART-LINK.md](docs/POCKETCART-LINK.md) and [template/nes-nrom/README.md](template/nes-nrom/README.md): the port and the runtime your game code talks to.
-6. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
+6. [docs/PACKAGE.md](docs/PACKAGE.md): what a released game carries besides its ROM: cover, English and Chinese text, controls, cheats and haptic patterns. Read it before stage 3, because the cheats and cues are built into the game.
+7. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
 
 ## Rules that do not bend
 
@@ -32,7 +33,7 @@ Read these before you make a game:
 - **A game you change stays private.** The file, pictures of it, its listing and everything else read out of it stay in its project folder under `pocketcart-mods/`. None of it goes into this repo, into `pocketcart-games` or anywhere online. What can be shared is the patch, and only the person decides that.
 - **Say what you saw, not what you remember.** Facts about a game come from the tools' output on this file, never from memory or the internet, even when you recognise the game.
 - **A person decides** the idea, the spec, what to change, whether it is fun and whether it ships. Ask at those points; do not decide for them.
-- **Keep the Link marker and the runtime.** Every game you make carries PocketCart Link and reports the standard events (`EV_TITLE`, `EV_START`, `EV_WIN`, `EV_LOSE`). The game must still be playable with Link absent.
+- **Keep the Link marker and the runtime.** Every game you make carries PocketCart Link and reports the standard events (`EV_TITLE`, `EV_START`, `EV_WIN`, `EV_LOSE`). For vibration it sends haptic cues with `pc_haptic()`, and `game.json` then lists the `haptics` capability. The game must still be playable with Link absent.
 - **Everything runs in the container.** Put `./pcart` in front of every command. Do not install cc65, Node.js packages, a browser or an emulator on the machine, and do not run the tools without `./pcart`.
 - **Builds are repeatable.** The same commit must give the same ROM bytes; never commit a ROM you could not rebuild.
 - **Main is live.** PocketCart reads `games.json` and the released ROMs from the games repo's main branch within minutes. Never push to main or merge into it yourself; a person does, after `verify-games` passes.
@@ -41,10 +42,10 @@ Read these before you make a game:
 
 | Path | What |
 |---|---|
-| `docs/` | The workflow, the gates, the hardware rules, the originality rules and the two PocketCart interfaces |
+| `docs/` | The workflow, the gates, the hardware rules, the originality rules, the game package and the two PocketCart interfaces |
 | `template/nes-nrom/` | The starting point for every game. Improve it here when a fix would help all games |
-| `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
-| The games folder | One folder per game you make, with its full source, spec, provenance and test report. By default this is `../pocketcart-games/games/` |
+| `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `make-cover.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
+| The games folder | One folder per game you make, with its full source, spec, provenance, `game.json`, cover and test report. By default this is `../pocketcart-games/games/` |
 | The mods folder | One private folder per game you change: the person's file, the analysis, the changes and the patch. By default this is `../pocketcart-mods/`. It is not a repo and is never published |
 
 ## Commands
@@ -55,7 +56,8 @@ Read these before you make a game:
 ./pcart node <game folder>/tools/build.mjs            # build it
 ./pcart node tools/pcart-check.mjs <game folder>      # test it on PocketCart
 ./pcart node tools/pcart-portable.mjs <game folder>   # second opinion in Mesen
-./pcart node tools/release-game.mjs <game folder>     # stage 8, on a person's word: release/ ROM and games.json entry
+./pcart node tools/make-cover.mjs <game folder> --shot <name>   # a plain cover from a screenshot in test/out/
+./pcart node tools/release-game.mjs <game folder>     # stage 8, on a person's word: release/ and the games.json entry
 ./pcart node tools/verify-games.mjs                   # checks the whole games repo before anything reaches main
 
 ./pcart node tools/pcart-mod.mjs new <rom file>       # start changing a game; prints the project's folder

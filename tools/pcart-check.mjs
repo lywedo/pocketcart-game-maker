@@ -4,7 +4,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { GatesError, INTERFACE, holdPlan, readGates, shown } from "./lib/gates.mjs";
+import { GatesError, INTERFACE, cheatsByRun, holdPlan, readGates, shown } from "./lib/gates.mjs";
 import { SiteError, openSite, siteUrl } from "./lib/site.mjs";
 
 const LAG_EVENT = 0xf0;
@@ -15,6 +15,7 @@ const HEADER = 16;
 const MAPPERS = { 0: { name: "NROM", maxSize: HEADER + 32768 + 8192 } };
 const USAGE = "usage: pcart-check.mjs <game-folder> [--url <address>] [--out <folder>] [--only <run>]";
 const PARTIAL = 3;
+const BENCH_NEEDS = ["haptics", "cheats"];
 
 function fail(message) {
   console.error(`pcart-check: ${message}`);
@@ -42,9 +43,14 @@ function parseArgs(argv) {
 }
 
 // Runs inside the PocketCart page, so it can use nothing from this file.
-async function playOnPocketCart({ rom, options, steps }) {
+async function playOnPocketCart({ rom, options, steps, cheats }) {
   const bench = await window.pocketcartTest.open(rom, options);
-  const out = { link: bench.link, steps: [], events: [], rumbles: [], crashed: null };
+  const out = { link: bench.link, unread: [], steps: [], events: [], rumbles: [], haptics: [], crashed: null };
+  if (cheats.length) out.unread = await bench.cheats(cheats);
+  if (out.unread.length) {
+    bench.close();
+    return out;
+  }
   const countColours = async (png) => {
     const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
@@ -80,21 +86,57 @@ async function playOnPocketCart({ rom, options, steps }) {
   }
   out.events = bench.events();
   out.rumbles = bench.rumbles();
+  out.haptics = bench.haptics();
   bench.close();
   return out;
+}
+
+// Asked of every game: without haptics() a game that sends cues would look like one that sends none.
+function missingFromBench(page, rom) {
+  return page.evaluate(
+    async ([data, names]) => {
+      const bench = await window.pocketcartTest.open(data);
+      const missing = names.filter((name) => typeof bench[name] !== "function");
+      bench.close();
+      return missing;
+    },
+    [rom, BENCH_NEEDS],
+  );
 }
 
 const hex = (n) => n.toString(16).padStart(2, "0");
 const codes = (list) => (list.length ? list.map(hex).join(" ") : "none");
 
-function fingerprint(result) {
-  return JSON.stringify([result.crashed, result.steps.map((s) => [s.frame, s.hash]), result.events, result.rumbles]);
+function cueCounts(cues) {
+  const counts = {};
+  for (const { code } of cues) counts[code] = (counts[code] ?? 0) + 1;
+  return counts;
 }
 
-function judgeRun(run, base, again, fills) {
+function sameCounts(a, b) {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((code) => (a[code] ?? 0) === (b[code] ?? 0));
+}
+
+function countsText(counts) {
+  const parts = Object.entries(counts).filter(([, count]) => count > 0);
+  return parts.map(([code, count]) => `${code} (${count} times)`).join(", ") || "none";
+}
+
+function fingerprint(result) {
+  const pictures = result.steps.map((s) => [s.frame, s.hash]);
+  return JSON.stringify([result.crashed, pictures, result.events, result.rumbles, result.haptics]);
+}
+
+function judgeRun(run, cheats, base, again, fills) {
   const gates = [];
   const add = (gate, ok, detail) => gates.push({ run: run.name, gate, ok, detail });
   const expect = run.expect ?? {};
+  if (cheats.length) {
+    const on = `switched on ${cheats.map((c) => c.id).join(", ")}`;
+    const unread = base.unread.map((code) => code.replaceAll("\n", " ")).join(", ");
+    add("cheats", !unread, unread ? `PocketCart cannot read the cheat code ${unread}, so the run was not played` : on);
+    if (unread) return gates;
+  }
   const frames = base.steps.at(-1)?.frame ?? 0;
   add("runs", base.crashed === null, base.crashed === null ? `${frames} frames without a crash` : `crashed: ${base.crashed}`);
   if (base.crashed !== null) return gates;
@@ -111,6 +153,12 @@ function judgeRun(run, base, again, fills) {
   if (expect.rumbles !== undefined) {
     add("rumble", base.rumbles.length === expect.rumbles, `${base.rumbles.length} rumbles (expected ${expect.rumbles})`);
   }
+  if (expect.haptics) {
+    const felt = cueCounts(base.haptics);
+    const ok = sameCounts(felt, expect.haptics);
+    const got = countsText(felt);
+    add("haptics", ok, ok ? `haptic cues ${got}` : `expected haptic cues ${countsText(expect.haptics)}; got ${got}`);
+  }
 
   const limit = expect.spritesPerLine ?? SPRITES_PER_LINE;
   const worst = Math.max(...base.steps.map((s) => s.spritesPerLine));
@@ -124,7 +172,8 @@ function judgeRun(run, base, again, fills) {
     if (step.shot) add("picture", got.colours >= 2, `shot ${step.shot} shows ${got.colours} colours`);
   });
 
-  add("repeatable", fingerprint(again) === fingerprint(base), "a second identical run gives the same pictures and events");
+  const same = fingerprint(again) === fingerprint(base);
+  add("repeatable", same, "a second identical run gives the same pictures, events and cues");
   const differing = fills.filter((f) => fingerprint(f.result) !== fingerprint(base)).map((f) => f.label);
   const memory = differing.length ? `the run changes when RAM starts as ${differing.join(", ")}` : "the run does not depend on what RAM held at power on";
   add("memory", differing.length === 0, memory);
@@ -150,7 +199,10 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const folder = resolve(args.game);
   const gates = readGates(folder);
-  if (args.only && !gates.runs.some((run) => run.name === args.only)) fail(`test/gates.json has no run named ${args.only}`);
+  const cheatsFor = cheatsByRun(folder, gates);
+  if (args.only && !gates.runs.some((run) => run.name === args.only)) {
+    fail(`test/gates.json has no run named ${args.only}`);
+  }
   const romPath = join(folder, gates.rom);
   if (!existsSync(romPath)) fail(`${shown(romPath)} is missing; build the game first: node ${shown(join(folder, "tools", "build.mjs"))}`);
   const rom = readFileSync(romPath).toString("base64");
@@ -170,17 +222,25 @@ async function main() {
     results.push(...judgeRom(report, gates.expect));
 
     if (results.every((g) => g.ok)) {
-      for (const run of gates.runs) {
-        if (args.only && run.name !== args.only) continue;
+      const chosen = gates.runs.filter((run) => !args.only || run.name === args.only);
+      const missing = await missingFromBench(page, rom);
+      if (missing.length) {
+        const names = missing.map((name) => `${name}()`).join(" or ");
+        const where = `this PocketCart build is too old (${site.url}, build ${site.build})`;
+        throw new SiteError(`${where}: its bench has no ${names}`);
+      }
+      for (const run of chosen) {
+        const cheats = cheatsFor.get(run.name);
+        const cheatCodes = cheats.map((cheat) => cheat.code.join("\n"));
         const steps = run.steps.map((step) => ({ plan: holdPlan(step), hold2: step.hold2 ?? [], shot: Boolean(step.shot) }));
-        const play = (options) => page.evaluate(playOnPocketCart, { rom, options, steps });
+        const play = (options) => page.evaluate(playOnPocketCart, { rom, options, steps, cheats: cheatCodes });
         const base = await play({});
         const again = await play({});
         const fills = [
           { label: "all zero", result: await play({ ramFill: 0 }) },
           { label: "random", result: await play({ ramFill: "random", seed: RANDOM_RAM_SEED }) },
         ];
-        results.push(...judgeRun(run, base, again, fills));
+        results.push(...judgeRun(run, cheats, base, again, fills));
         const shots = [];
         base.steps.forEach((step, i) => {
           const name = run.steps[i].shot;
@@ -191,10 +251,12 @@ async function main() {
         });
         runs.push({
           name: run.name,
+          cheats,
           crashed: base.crashed,
           steps: base.steps.map(({ frame, hash, swing, spritesPerLine }) => ({ frame, hash, swing: Number(swing.toFixed(4)), spritesPerLine })),
           events: base.events,
           rumbles: base.rumbles,
+          haptics: base.haptics,
           shots,
         });
       }

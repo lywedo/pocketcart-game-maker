@@ -4,8 +4,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { GatesError, holdPlan, readGates, shown } from "./lib/gates.mjs";
-import { HOLD_LUA, MESEN_MISSING, findMesen, runMesen } from "./lib/mesen.mjs";
+import { GatesError, cheatsByRun, holdPlan, readGates, shown } from "./lib/gates.mjs";
+import { HOLD_LUA, MESEN_MISSING, cheatLua, findMesen, runMesen } from "./lib/mesen.mjs";
 
 const BITS = { a: 0x80, b: 0x40, select: 0x20, start: 0x10, up: 0x08, down: 0x04, left: 0x02, right: 0x01 };
 const VERDICTS = {
@@ -68,6 +68,7 @@ function main() {
   if (!game || process.argv.length > 3) fail("usage: pcart-portable.mjs <game-folder>");
   const folder = resolve(game);
   const gates = readGates(folder);
+  const cheatsFor = cheatsByRun(folder, gates);
   const romPath = join(folder, gates.rom);
   if (!existsSync(romPath)) fail(`${shown(romPath)} is missing; build the game first`);
   const at = labels(romPath.replace(/\.nes$/, ".lbl"));
@@ -75,8 +76,17 @@ function main() {
   if (!mesen) fail(MESEN_MISSING);
 
   let failed = 0;
+  let skipped = 0;
   for (const run of gates.runs) {
-    const done = runMesen(mesen, romPath, script(run, at));
+    const cheats = cheatsFor.get(run.name);
+    const cheating = cheatLua(cheats.flatMap((cheat) => cheat.code));
+    if (cheating === null) {
+      skipped++;
+      const why = "not played: this run uses a ROM code, and only RAM cheats can be applied in Mesen";
+      console.log(`  skip ${run.name.padEnd(10)} ${why}`);
+      continue;
+    }
+    const done = runMesen(mesen, romPath, script(run, at) + cheating);
     const stray = [...new Set([...done.output.matchAll(/Uninitialized memory read: (\$[0-9A-Fa-f]+)/g)].map((m) => m[1]))];
     const problems = [];
     if (done.error) problems.push(`Mesen did not finish: ${done.error.message}`);
@@ -84,9 +94,12 @@ function main() {
     else if (VERDICTS[done.status]) problems.push(VERDICTS[done.status]);
     if (stray.length) problems.push(`it read memory it never wrote: ${stray.join(" ")}`);
     if (problems.length) failed++;
-    console.log(`  ${problems.length ? "FAIL" : "ok  "} ${run.name.padEnd(10)} ${problems.join("; ") || "runs in Mesen with Link off"}`);
+    const fine = `runs in Mesen with Link off${cheats.length ? ` and ${cheats.map((c) => c.id).join(", ")} on` : ""}`;
+    console.log(`  ${problems.length ? "FAIL" : "ok  "} ${run.name.padEnd(10)} ${problems.join("; ") || fine}`);
   }
-  console.log(`\n${gates.runs.length - failed} of ${gates.runs.length} runs are fine away from PocketCart.`);
+  const played = gates.runs.length - skipped;
+  const unplayed = skipped ? ` ${skipped} not played.` : "";
+  console.log(`\n${played - failed} of ${played} runs are fine away from PocketCart.${unplayed}`);
   process.exit(failed ? 1 : 0);
 }
 

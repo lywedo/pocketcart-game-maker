@@ -17,15 +17,17 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 
 | Path | What |
 |---|---|
-| `src/runtime.s` | Start-up, the once-a-frame picture update, controller reading, the sprite list, PocketCart Link detection |
+| `src/runtime.s` | Start-up, the once-a-frame picture update, controller reading, the cheat switches, the sprite list, PocketCart Link detection |
 | `src/pcart.h`, `src/pcart.c` | What game code calls: screen, text, sprites, sound, Link |
+| `game.json` | The game's package: title, text in English and Chinese, controls, cheats, haptic patterns |
+| `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
 | `src/main.c` | The game |
 | `src/chr.s` | Pulls the two tile tables into the ROM |
 | `cfg/nrom256.cfg` | The memory map for the linker: program at `$8000` to `$FFFF` |
 | `assets/bg.png`, `assets/sprites.png` | Tile sheets: 128 pixels wide, palette PNG, colours 0 to 3. Background tiles, then sprite tiles |
 | `tools/build.mjs` | The build: tile sheets, C, assembly, then the link into one `.nes` file |
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
-| `tools/make-art.mjs` | Redraws the template's own two sheets (`node tools/make-art.mjs`); a real game brings its own art |
+| `tools/make-art.mjs` | Redraws the template's own two sheets and its cover (`node tools/make-art.mjs`); a real game brings its own art |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
 
 ## Writing a game
@@ -53,9 +55,24 @@ void main(void) {
 - A sprite's `attr` is its palette, 0 to 3, plus any of `SPR_FLIP_H`, `SPR_FLIP_V` and `SPR_BEHIND`. Its `y` is the line its top is drawn on; 0 hides it.
 - With the screen on, change tiles with `pc_put()` or `pc_tiles()` only. With it off, use `pc_fill()` and `pc_text()`.
 - Report `EV_TITLE`, `EV_START`, `EV_WIN` and `EV_LOSE` with `pc_event()`; use `0x10` to `0xEF` for your own events.
-- `pc_link` is 0 away from PocketCart. `pc_event()` and `pc_rumble()` already check it.
+- Say what the player should feel with one line where it happens: `pc_haptic(HAPTIC_HURT)`. `pcart.h` lists the standard cues; `0x10` to `0x7F` are your own, and each of those needs a pattern under `haptics` in `game.json`.
+- `pc_link` is 0 away from PocketCart. `pc_event()`, `pc_haptic()` and `pc_rumble()` already check it. New games use haptic cues, not rumble.
 
-In pocketcart-game-maker, `docs/NES-PITFALLS.md` lists the hardware rules and `docs/POCKETCART-LINK.md` describes the port.
+### Cheats
+
+A cheat is a switch the player sets on PocketCart's game page. The runtime gives a game eight of them, `pc_switch[0]` to `pc_switch[7]`:
+
+```c
+if (!pc_switch[0]) {
+    --time_left;
+}
+```
+
+`pc_switch[n]` is non-zero while the cheat code `03F8:01` (for switch 0; `03F9:01` for switch 1, up to `03FF:01`) is on, and goes back to 0 within a frame of it being switched off. Test it where its effect belongs, on every frame, so that it can be switched during play. The addresses are fixed in `cfg/nrom256.cfg`; do not move them.
+
+The placeholder has one cheat, "Endless time" on switch 0. It is described under `cheats` in `game.json` and proven by the run `cheat-endless-time` in `test/gates.json`, which waits past the time limit and expects no lose event. Every cheat you add needs both.
+
+In pocketcart-game-maker, `docs/NES-PITFALLS.md` lists the hardware rules, `docs/POCKETCART-LINK.md` describes the port and `docs/PACKAGE.md` lists every field of `game.json`.
 
 ## Licence
 

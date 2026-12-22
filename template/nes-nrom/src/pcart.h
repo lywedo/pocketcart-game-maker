@@ -26,7 +26,18 @@
 #define EV_WIN   0x03
 #define EV_LOSE  0x04
 
+/* Haptic cues. 0x10 to 0x7F are the game's own; each of those needs a pattern in game.json. */
+#define HAPTIC_LIGHT  1
+#define HAPTIC_HEAVY  2
+#define HAPTIC_SLAM   3
+#define HAPTIC_KO     4
+#define HAPTIC_BOSS   5
+#define HAPTIC_PICKUP 6
+#define HAPTIC_HURT   7
+#define HAPTIC_WIN    8
+
 #define PC_VBUF_SIZE 72
+#define PC_SWITCHES  8
 
 /* Buttons held this frame, and buttons that went down this frame. */
 extern unsigned char pc_pad, pc_pad_new, pc_pad2, pc_pad2_new;
@@ -60,7 +71,10 @@ extern unsigned char pc_oam[256];
 extern unsigned char pc_pal[32];
 extern unsigned char pc_vbuf[PC_VBUF_SIZE];
 
-/* Shows the frame the game just built, waits for the next one and reads the controllers. */
+/* Non-zero while a cheat writes $03F8 + n; pc_frame() refreshes them. Test one where its effect belongs. */
+extern unsigned char pc_switch[PC_SWITCHES];
+
+/* Shows the frame the game just built, waits for the next one and reads the switches and controllers. */
 void pc_frame(void);
 
 void pc_screen_off(void);
@@ -82,8 +96,9 @@ void __fastcall__ pc_spr(unsigned char x, unsigned char y, unsigned char tile, u
 /* period is the pulse timer (253 is the A above middle C); length picks from the console's length table. */
 void __fastcall__ pc_beep(unsigned int period, unsigned char length);
 
-/* PocketCart Link. Both do nothing when pc_link is 0. */
+/* PocketCart Link. All do nothing when the host cannot take them. New games send haptics, not rumble. */
 void __fastcall__ pc_event(unsigned char code);
+void __fastcall__ pc_haptic(unsigned char cue);
 void __fastcall__ pc_rumble(unsigned char frames);
 
 #endif
