@@ -1,9 +1,14 @@
 // Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 export const INTERFACE = 1;
+
+// Relative paths mean the same inside the container and on the machine that runs it.
+export function shown(path) {
+  return relative(process.cwd(), path) || ".";
+}
 export const PAD = ["up", "down", "left", "right", "a", "b", "select", "start"];
 const NAME = /^[a-z0-9-]+$/;
 
@@ -26,17 +31,21 @@ export function readGates(folder) {
     if (typeof run.name !== "string" || !NAME.test(run.name)) throw new GatesError("every run needs a name of lower-case letters, digits and dashes");
     if (names.has(run.name)) throw new GatesError(`two runs are named ${run.name}`);
     names.add(run.name);
-    if (!Array.isArray(run.steps) || run.steps.length === 0) throw new GatesError(`run ${run.name} needs steps`);
-    for (const step of run.steps) {
-      const frames = step.mash ?? step.frames;
-      if (!Number.isInteger(frames) || frames < 1) throw new GatesError(`run ${run.name}: every step needs "frames" or "mash" of 1 or more`);
-      for (const b of [...(step.hold ?? []), ...(step.hold2 ?? []), ...(step.buttons ?? [])]) {
-        if (!PAD.includes(b)) throw new GatesError(`run ${run.name}: unknown button ${b}`);
-      }
-      if (step.shot !== undefined && !NAME.test(step.shot)) throw new GatesError(`run ${run.name}: a shot name uses lower-case letters, digits and dashes`);
-    }
+    checkSteps(run.name, run.steps);
   }
   return gates;
+}
+
+export function checkSteps(name, steps) {
+  if (!Array.isArray(steps) || steps.length === 0) throw new GatesError(`run ${name} needs steps`);
+  for (const step of steps) {
+    const frames = step.mash ?? step.frames;
+    if (!Number.isInteger(frames) || frames < 1) throw new GatesError(`run ${name}: every step needs "frames" or "mash" of 1 or more`);
+    for (const b of [...(step.hold ?? []), ...(step.hold2 ?? []), ...(step.buttons ?? [])]) {
+      if (!PAD.includes(b)) throw new GatesError(`run ${name}: unknown button ${b}`);
+    }
+    if (step.shot !== undefined && !NAME.test(step.shot)) throw new GatesError(`run ${name}: a shot name uses lower-case letters, digits and dashes`);
+  }
 }
 
 function xorshift(seed) {

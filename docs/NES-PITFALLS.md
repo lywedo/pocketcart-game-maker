@@ -30,7 +30,7 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 
 ## Before you say "done"
 
-- `make` is clean and the map file shows free space.
+- The build is clean and the map file shows free space.
 - `pcart-check` passes every gate, and you have looked at every screenshot.
-- `pcart-portable` passes if Mesen is installed.
+- `pcart-portable` passes.
 - A clean clone builds the same sha256.

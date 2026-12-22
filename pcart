@@ -1,0 +1,43 @@
+#!/bin/sh
+# Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
+# Runs a command in the PocketCart Game Maker container, for example: ./pcart node tools/doctor.mjs
+set -eu
+
+here=$(cd -P "$(dirname "$0")" && pwd -P)
+shared=$(dirname "$here")
+cwd=$(pwd -P)
+
+if [ $# -eq 0 ]; then
+  echo "usage: pcart <command> [arguments]   for example: pcart node tools/doctor.mjs" >&2
+  exit 2
+fi
+case "$cwd/" in
+  "$shared"/*) inside="/work${cwd#"$shared"}" ;;
+  *)
+    echo "pcart: run this from inside $shared; that folder is all the container can see" >&2
+    exit 2
+    ;;
+esac
+if ! command -v docker >/dev/null 2>&1; then
+  echo "pcart: Docker is not installed. Get it from https://docs.docker.com/get-docker/" >&2
+  exit 2
+fi
+
+sum=$(cat "$here/Dockerfile" "$here/package.json" "$here/package-lock.json" | cksum | cut -d ' ' -f 1)
+image="pocketcart-game-maker:local-$sum"
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  echo "pcart: building the container image $image (first run only; a few minutes)" >&2
+  docker build --tag "$image" "$here" >&2
+  docker image ls pocketcart-game-maker --format '{{.Repository}}:{{.Tag}}' | while read -r old; do
+    [ "$old" = "$image" ] || docker image rm "$old" >/dev/null 2>&1 || true
+  done
+fi
+
+# On Linux, host networking lets the container reach a PocketCart preview on this machine's localhost.
+if [ "$(uname -s)" = Linux ]; then
+  set -- --network host "$image" "$@"
+else
+  set -- "$image" "$@"
+fi
+exec docker run --rm --init --user "$(id -u):$(id -g)" --env POCKETCART_URL \
+  --volume "$shared:/work" --workdir "$inside" "$@"

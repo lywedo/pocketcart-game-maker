@@ -3,10 +3,10 @@
 A gate is a yes-or-no check with evidence. `pcart-check` runs the machine gates on PocketCart; a person answers the rest.
 
 ```sh
-node tools/pcart-check.mjs <game folder> [--only <run>] [--out <folder>]
+./pcart node tools/pcart-check.mjs <game folder> [--only <run>] [--out <folder>]
 ```
 
-It reads `<game>/test/gates.json`, opens PocketCart in headless Chromium, plays every run, prints one line per gate and writes `test/out/report.json` and the screenshots.
+It reads `<game>/test/gates.json`, opens PocketCart in the container's headless Chromium, plays every run, prints one line per gate and writes `test/out/report.json` and the screenshots. The report also records the site's build and the browser's version.
 
 | Exit code | Meaning |
 |---|---|
@@ -16,8 +16,6 @@ It reads `<game>/test/gates.json`, opens PocketCart in headless Chromium, plays 
 | 3 | `--only` was used and that run passed. This is never a full result |
 
 `--only <run>` plays a single run while you are fixing it. It writes screenshots but no report, and it can never exit 0.
-
-If Chromium refuses to start because it runs as root or inside a container, set `PCART_NO_SANDBOX=1`.
 
 ## What the machine checks
 
@@ -105,10 +103,10 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 - `memory` means a variable is read before it is set. The template clears all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
 - `repeatable` failing while `memory` passes means the game uses something that differs between runs. Nothing in the template does; look at what you added.
 
-## The optional second opinion
+## The second opinion
 
 ```sh
-node tools/pcart-portable.mjs <game folder>
+./pcart node tools/pcart-portable.mjs <game folder>
 ```
 
 This replays the same runs, both players' buttons included, in Mesen, a very accurate emulator with no Link port. It passes when the game keeps running, never runs late, reads no memory it never wrote, and sees Link as absent. It cannot check events, because the events travel over Link. PocketCart's verdict decides whether a game ships; this check shows the ROM is also a healthy NES program anywhere else.

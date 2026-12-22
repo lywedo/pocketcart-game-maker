@@ -5,13 +5,14 @@
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { shown } from "./lib/gates.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = resolve(HERE, "..", "template", "nes-nrom");
 const DEFAULT_SHELF = resolve(HERE, "..", "..", "pocketcart-games", "games");
 const PLACEHOLDER = "pocketcart-template";
-const LEFT_BEHIND = new Set(["build", "out", "__pycache__"]);
-const RENAMED_IN = ["Makefile", join("test", "gates.json")];
+const LEFT_BEHIND = new Set(["build", "out"]);
+const RENAMED_IN = [join("tools", "build.mjs"), join("test", "gates.json")];
 
 function fail(message) {
   console.error(`new-game: ${message}`);
@@ -29,9 +30,9 @@ for (let i = 0; i < args.length; i++) {
 if (!slug || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
   fail("usage: new-game.mjs <name> [--to <folder>]  (name: lower-case letters, digits and dashes, e.g. star-walk)");
 }
-if (!existsSync(shelf)) fail(`${shelf} does not exist; clone pocketcart-games next to this repo or pass --to`);
+if (!existsSync(shelf)) fail(`${shown(shelf)} does not exist; clone pocketcart-games next to this repo or pass --to`);
 const target = join(shelf, slug);
-if (existsSync(target)) fail(`${target} already exists`);
+if (existsSync(target)) fail(`${shown(target)} already exists`);
 
 cpSync(TEMPLATE, target, {
   recursive: true,
@@ -41,5 +42,5 @@ for (const file of RENAMED_IN) {
   const path = join(target, file);
   writeFileSync(path, readFileSync(path, "utf8").replaceAll(PLACEHOLDER, slug));
 }
-console.log(`Created ${target}`);
+console.log(`Created ${shown(target)}`);
 console.log(`Next: write ${basename(target)}/IDEA.md, then follow docs/WORKFLOW.md.`);

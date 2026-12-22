@@ -1,6 +1,3 @@
 node_modules/
 build/
 template/nes-nrom/test/out/
-__pycache__/
-.direnv/
-result

@@ -7,12 +7,11 @@ The game in `src/main.c` is a placeholder: walk to three stars, press A on each.
 ## Build
 
 ```sh
-make                 # build/pocketcart-template.nes
-make GAME=my-game    # another file name
-make clean
+node tools/build.mjs          # build/pocketcart-template.nes
+node tools/build.mjs clean    # removes build/
 ```
 
-Needs cc65 2.19, GNU make and Python 3 (standard library only). The `nix develop` shell in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) provides them.
+Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) has both: put its `pcart` script in front of each command. The ROM's file name is `GAME` at the top of `tools/build.mjs`; `new-game.mjs` sets it to the game's name.
 
 ## Files
 
@@ -24,8 +23,9 @@ Needs cc65 2.19, GNU make and Python 3 (standard library only). The `nix develop
 | `src/chr.s` | Pulls the two tile tables into the ROM |
 | `cfg/nrom128.cfg` | The memory map for the linker |
 | `assets/bg.png`, `assets/sprites.png` | Tile sheets: 128 pixels wide, palette PNG, colours 0 to 3. Background tiles, then sprite tiles |
-| `tools/png2chr.py` | Turns a tile sheet into the console's tile format during the build |
-| `tools/make_art.py` | Redraws the template's own two sheets (`make art`); a real game brings its own art |
+| `tools/build.mjs` | The build: tile sheets, C, assembly, then the link into one `.nes` file |
+| `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
+| `tools/make-art.mjs` | Redraws the template's own two sheets (`node tools/make-art.mjs`); a real game brings its own art |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
 
 ## Writing a game

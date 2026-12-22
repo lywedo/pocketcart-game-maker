@@ -3,16 +3,14 @@
 // Runs a game's test/gates.json on PocketCart and reports which gates pass.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
-import { chromium } from "playwright-core";
-import { GatesError, INTERFACE, holdPlan, readGates } from "./lib/gates.mjs";
+import { join, resolve } from "node:path";
+import { GatesError, INTERFACE, holdPlan, readGates, shown } from "./lib/gates.mjs";
+import { SiteError, openSite, siteUrl } from "./lib/site.mjs";
 
-const DEFAULT_URL = "https://game.lywedo.com/";
 const LAG_EVENT = 0xf0;
 const SILENCE = 0.01;
 const SPRITES_PER_LINE = 8;
 const RANDOM_RAM_SEED = 0x5eed;
-const BROWSERS = ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome"];
 const HEADER = 16;
 const MAPPERS = { 0: { name: "NROM", maxSize: HEADER + 32768 + 8192 } };
 const USAGE = "usage: pcart-check.mjs <game-folder> [--url <address>] [--out <folder>] [--only <run>]";
@@ -24,7 +22,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const out = { game: null, url: process.env.POCKETCART_URL ?? DEFAULT_URL, out: null, only: null };
+  const out = { game: null, url: siteUrl(), out: null, only: null };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--url" || arg === "--out" || arg === "--only") {
@@ -41,17 +39,6 @@ function parseArgs(argv) {
   }
   if (!out.game) fail(USAGE);
   return out;
-}
-
-function findBrowser() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    for (const name of BROWSERS) {
-      const path = join(dir, name);
-      if (existsSync(path)) return path;
-    }
-  }
-  return undefined;
 }
 
 // Runs inside the PocketCart page, so it can use nothing from this file.
@@ -165,36 +152,18 @@ async function main() {
   const gates = readGates(folder);
   if (args.only && !gates.runs.some((run) => run.name === args.only)) fail(`test/gates.json has no run named ${args.only}`);
   const romPath = join(folder, gates.rom);
-  if (!existsSync(romPath)) fail(`${romPath} is missing; build the game first`);
+  if (!existsSync(romPath)) fail(`${shown(romPath)} is missing; build the game first: node ${shown(join(folder, "tools", "build.mjs"))}`);
   const rom = readFileSync(romPath).toString("base64");
   const outDir = resolve(args.out ?? join(folder, "test", "out"));
   mkdirSync(outDir, { recursive: true });
 
-  const launchArgs = ["--disable-dev-shm-usage"];
-  if (process.env.PCART_NO_SANDBOX === "1") launchArgs.push("--no-sandbox");
-  let browser;
-  try {
-    browser = await chromium.launch({ executablePath: findBrowser(), args: launchArgs });
-  } catch (e) {
-    const why = e.message.split("\n")[0];
-    fail(`could not start Chromium: ${why}\nSet CHROMIUM_PATH to its program. As root or inside a container, also set PCART_NO_SANDBOX=1.`);
-  }
+  const { page, site, label, browserVersion, close } = await openSite(args.url);
   const results = [];
   const runs = [];
-  let site;
   let report;
   try {
-    const context = await browser.newContext({ serviceWorkers: "block" });
-    const page = await context.newPage();
-    try {
-      await page.goto(args.url, { waitUntil: "load", timeout: 60000 });
-      await page.waitForFunction(() => typeof window.pocketcartTest?.open === "function", null, { timeout: 30000 });
-    } catch {
-      fail(`${args.url} did not offer the PocketCart test interface. This tool only tests on PocketCart.`);
-    }
-    site = await page.evaluate(() => ({ version: window.pocketcartTest.version, build: window.pocketcartTest.build ?? "unknown" }));
-    if (site.version !== INTERFACE) fail(`${args.url} speaks test interface ${site.version}; this tool speaks ${INTERFACE}`);
-    console.log(`PocketCart ${args.url} (build ${site.build}, test interface ${site.version})`);
+    console.log(`PocketCart ${site.url} (build ${site.build}, test interface ${site.version})`);
+    console.log(`Browser ${label}, version ${browserVersion}`);
 
     report = await page.evaluate((data) => window.pocketcartTest.inspect(data), rom);
     console.log(`ROM ${gates.rom}: ${report.size} bytes, sha256 ${report.sha256}`);
@@ -231,7 +200,7 @@ async function main() {
       }
     }
   } finally {
-    await browser.close();
+    await close();
   }
 
   let current = "";
@@ -247,10 +216,19 @@ async function main() {
     process.exit(failed ? 1 : PARTIAL);
   }
   const passed = failed === 0;
-  const summary = { tool: "pcart-check", interface: INTERFACE, site: { url: args.url, ...site }, rom: { path: gates.rom, ...report }, passed, gates: results, runs };
+  const summary = {
+    tool: "pcart-check",
+    interface: INTERFACE,
+    site,
+    browser: { engine: "chromium", version: browserVersion },
+    rom: { path: gates.rom, ...report },
+    passed,
+    gates: results,
+    runs,
+  };
   writeFileSync(join(outDir, "report.json"), `${JSON.stringify(summary, null, 2)}\n`);
-  console.log(`\n${results.length - failed} of ${results.length} gates passed. Report and screenshots: ${outDir}`);
+  console.log(`\n${results.length - failed} of ${results.length} gates passed. Report and screenshots: ${shown(outDir)}`);
   process.exit(passed ? 0 : 1);
 }
 
-main().catch((e) => fail(e instanceof GatesError ? e.message : (e.stack ?? String(e))));
+main().catch((e) => fail(e instanceof GatesError || e instanceof SiteError ? e.message : (e.stack ?? String(e))));
