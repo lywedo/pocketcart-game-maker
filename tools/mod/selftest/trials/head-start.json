@@ -1,5 +1,5 @@
 {
   "changes": [
-    { "id": "head-start", "why": "Begin with two stars, to reach the win sooner", "kind": "asm", "at": "0x0002DC", "cpu": "0xC2CC", "old": "A9 00", "code": ["lda #$02"] }
+    { "id": "head-start", "why": "Begin with two stars, to reach the win sooner", "kind": "asm", "at": "0x0002DC", "cpu": "0x82CC", "old": "A9 00", "code": ["lda #$02"] }
   ]
 }

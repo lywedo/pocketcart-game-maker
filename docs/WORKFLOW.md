@@ -15,7 +15,7 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 
 ## Stage notes
 
-**1. Idea.** One screen, one mechanic, one clear goal. A game that needs scrolling, saving or more than 16 KB of program is a later game, not a first one.
+**1. Idea.** One screen, one mechanic, one clear goal. A game that needs scrolling, saving or more than 32 KB of program is a later game, not a first one.
 
 **2. Spec.** Write the test runs before the code: the button presses that win, the presses (or the waiting) that lose, and the events each run must report. If you cannot script a win, the design is not clear enough yet.
 

@@ -128,8 +128,8 @@ This example changes the template's own placeholder game; `tools/mod/selftest/` 
   "changes": [
     { "id": "text-colour", "kind": "bytes", "at": "0x00090A", "old": "30", "new": "2A", "why": "Green text" },
     { "id": "title-text", "kind": "text", "at": "0x000958", "old": "PRESS START", "new": "PUSH START", "pad": " " },
-    { "id": "star-art", "kind": "tiles", "at": "0x005010", "tiles": { "0x02": ["...33...", "..3223..", ".322223.", "32222223", "32222223", ".322223.", "..3223..", "...33..."] } },
-    { "id": "head-start", "kind": "asm", "at": "0x0002DC", "cpu": "0xC2CC", "old": "A9 00", "code": ["lda #$02"], "why": "Begin with two stars" }
+    { "id": "star-art", "kind": "tiles", "at": "0x009010", "tiles": { "0x02": ["...33...", "..3223..", ".322223.", "32222223", "32222223", ".322223.", "..3223..", "...33..."] } },
+    { "id": "head-start", "kind": "asm", "at": "0x0002DC", "cpu": "0x82CC", "old": "A9 00", "code": ["lda #$02"], "why": "Begin with two stars" }
   ],
   "expect": [
     { "change": "text-colour", "run": "boot", "shot": "first-screen", "picture": "changed" },

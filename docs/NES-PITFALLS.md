@@ -4,7 +4,7 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 
 ## Things the template does for you
 
-1. **Header.** 16 bytes: `NES` and `$1A`, one 16 KB program bank, one 8 KB tile bank, mapper 0, no battery. Do not use cc65's stock NES header; it switches the battery bit on.
+1. **Header.** 16 bytes: `NES` and `$1A`, two 16 KB program banks (32 KB, NROM-256), one 8 KB tile bank, mapper 0, no battery. Do not use cc65's stock NES header; it switches the battery bit on.
 2. **Reset.** Interrupts off, sound-chip frame interrupt off, two waits for the picture chip to warm up, all RAM cleared, every sprite hidden, sound registers set to quiet. Nothing may read RAM before that clear.
 3. **One picture update per frame.** `pc_frame()` hands your finished frame to the next vertical blank, where the runtime copies the sprite list, the palette if it changed and the queued tile writes, then resets the scroll. Call `pc_frame()` exactly once per frame of game logic.
 4. **Late frames.** If your logic is not finished when the blank arrives, the runtime leaves the picture alone and, while the picture is switched on, counts the frame in `pc_lag` and reports event `$F0` over Link. Loading with the screen off does not count. The gate is zero late frames.
@@ -20,7 +20,7 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 11. **Tiles.** 256 background tiles and 256 sprite tiles, 8 by 8 pixels, four colours (index 0 is the backdrop, or see-through on sprites). The converter refuses a PNG that is not a 128 pixel wide palette image using only indexes 0 to 3.
 12. **Text.** The template's font covers space to underscore (`$20` to `$5F`): capitals, digits and common punctuation. No lower-case letters unless you draw them.
 13. **Safe area.** Old televisions hide the picture's edges. Keep text and anything the player must see inside columns 2 to 29 and rows 2 to 27.
-14. **Program size.** 16 KB. Read `build/<name>.map` and keep a tenth free. C is roomy but slow: keep per-frame loops short, prefer `unsigned char`, avoid multiplication, division and `int` in hot paths, and never use floating point.
+14. **Program size.** 32 KB. Read `build/<name>.map` and keep a tenth free. C is roomy but slow: keep per-frame loops short, prefer `unsigned char`, avoid multiplication, division and `int` in hot paths, and never use floating point.
 15. **RAM.** 2 KB in all. `$0000` zero page (the runtime and cc65 use about 46 bytes), `$0100` the processor stack, `$0200` the sprite list, `$0300` the palette copy and tile queue, `$0400` to `$06FF` your variables (768 bytes; the linker stops the build if they do not fit), `$0700` to `$07FF` the C stack. Nothing checks the stack while the game runs: deep recursion or big local arrays will run down into your variables.
 16. **Reserved words.** cc65 treats `near` and `far` as keywords; do not use them as names.
 17. **Randomness.** Seed a small generator from `pc_frames` at the moment the player presses Start. Scripted runs press at fixed frames, so they repeat exactly; a generator seeded from anything else will fail the `repeatable` gate.

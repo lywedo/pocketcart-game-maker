@@ -16,7 +16,7 @@ const TEMPLATE = join(ROOT, "template", "nes-nrom");
 const DEFAULT_URL = "https://game.lywedo.com/";
 const NODE_MAJOR = 22;
 // What template/nes-nrom builds to with the cc65 2.19 release. Update it whenever the template's ROM changes.
-const RELEASE_ROM = "12e4c3d9cefdf37310fe114297db09d9022eada50931f311b8a208b5b6b75218";
+const RELEASE_ROM = "111f08afb15ad553cfce18a814883c1b85cd566b20d8247e277caaa7a38a4320";
 const CC65_TOOLS = ["cc65", "ca65", "ld65"];
 const USE_PCART = "Run the tools through ./pcart, whose container has everything (see README.md)";
 const USAGE = "usage: doctor.mjs [--url <address>] [--strict]";

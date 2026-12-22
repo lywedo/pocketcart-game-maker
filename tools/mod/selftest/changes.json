@@ -6,23 +6,23 @@
       "id": "star-art",
       "why": "A diamond instead of a star",
       "kind": "tiles",
-      "at": "0x005010",
+      "at": "0x009010",
       "tiles": {
         "0x02": ["...33...", "..3223..", ".322223.", "32222223", "32222223", ".322223.", "..3223..", "...33..."]
       }
     },
-    { "id": "head-start", "why": "Begin with two stars", "kind": "asm", "at": "0x0002DC", "cpu": "0xC2CC", "old": "A9 00", "code": ["lda #$02"] },
+    { "id": "head-start", "why": "Begin with two stars", "kind": "asm", "at": "0x0002DC", "cpu": "0x82CC", "old": "A9 00", "code": ["lda #$02"] },
     {
       "id": "count-routine",
       "why": "The counting moved to a routine in unused space, reached by a JSR where the INC was",
       "kind": "asm",
       "free": true,
       "at": "0x0009C0",
-      "cpu": "0xC9B0",
+      "cpu": "0x89B0",
       "size": 16,
       "code": ["inc $042B", "rts"]
     },
-    { "id": "count-hook", "why": "Call the new routine", "kind": "bytes", "parts": [{ "at": "0x00043C", "old": "EE 2B 04", "new": "20 B0 C9" }] }
+    { "id": "count-hook", "why": "Call the new routine", "kind": "bytes", "parts": [{ "at": "0x00043C", "old": "EE 2B 04", "new": "20 B0 89" }] }
   ],
   "expect": [
     { "change": "title-text", "run": "boot", "shot": "first-screen", "picture": "changed" },

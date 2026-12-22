@@ -43,7 +43,7 @@ VBUF_SIZE = 72
 
 .segment "HEADER"
     .byte "NES", $1a
-    .byte 1                     ; 16 KB of program
+    .byte 2                     ; 32 KB of program
     .byte 1                     ; 8 KB of tiles
     .byte %00000000             ; mapper 0, no battery
     .byte %00000000

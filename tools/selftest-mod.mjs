@@ -84,13 +84,13 @@ function main() {
       holds: [["analysis/trace/stars/watch.txt", "INC $042B"]],
     });
     step(p, "trace of the first screen", ["trace", p, "boot"], { holds: [["analysis/trace/boot/first-screen.txt", "50 52 45 53 53"]] });
-    step(p, "disasm", ["disasm", p], { says: ["ran as code"], files: ["analysis/disasm/prg-00000-at-C000.s"], holds: [["analysis/disasm/prg-00000-at-C000.s", "file 0x00043C"]] });
+    step(p, "disasm", ["disasm", p], { says: ["ran as code"], files: ["analysis/disasm/prg-00000-at-8000.s"], holds: [["analysis/disasm/prg-00000-at-8000.s", "file 0x00043C"]] });
     step(p, "find --text", ["find", p, "--text", "PRESS START"], { says: ["1 match", "0x000958"] });
     step(p, "find --relative", ["find", p, "--relative", "START"], { says: ["0x00095E"] });
     step(p, "find --screen", ["find", p, "--screen", "boot/first-screen:13,10,11"], { says: ["0x000958"] });
-    step(p, "find --hex with a wildcard", ["find", p, "--hex", "EE ?? 04"], { says: ["0x00043C", "CPU $C42C"] });
-    step(p, "tiles as text", ["tiles", p, "--at", "0x005010", "--count", "4", "--text"], { says: ["tile 02"] });
-    step(p, "tiles as a picture", ["tiles", p, "--at", "0x005010"], { files: ["analysis/tiles/at-005010.png"] });
+    step(p, "find --hex with a wildcard", ["find", p, "--hex", "EE ?? 04"], { says: ["0x00043C", "CPU $842C"] });
+    step(p, "tiles as text", ["tiles", p, "--at", "0x009010", "--count", "4", "--text"], { says: ["tile 02"] });
+    step(p, "tiles as a picture", ["tiles", p, "--at", "0x009010"], { files: ["analysis/tiles/at-009010.png"] });
 
     step(p, "build", ["build", p], { says: ["6 changes"], files: [`out/${NAME}.nes`, `out/${NAME}.bps`, `out/${NAME}.ips`] });
     step(p, "check passes", ["check", p], { says: ["gates passed"], files: ["out/check/sheet.png"], holds: [["out/check/report.json", '"passed": true']] });

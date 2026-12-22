@@ -19,7 +19,7 @@ PocketCart reads the `pocketcart-games` repo live. Each time the site opens, it 
       "author": "lywedo",
       "year": "2026",
       "file": "games/star-walk/release/star-walk.nes",
-      "size": 24592,
+      "size": 40976,
       "sha256": "…64 lower-case hex digits…",
       "crc32": "…8 upper-case hex digits…",
       "mapper": 0,

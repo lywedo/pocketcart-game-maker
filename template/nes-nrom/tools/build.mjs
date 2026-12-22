@@ -61,7 +61,7 @@ function build() {
   }
   const rom = `${BUILD}/${GAME}.nes`;
   const objects = [...assembly, ...c].map((name) => `${BUILD}/${name}.o`);
-  run("ld65", ["-C", "cfg/nrom128.cfg", "-m", `${BUILD}/${GAME}.map`, "-Ln", `${BUILD}/${GAME}.lbl`, "-o", rom, ...objects, "nes.lib"]);
+  run("ld65", ["-C", "cfg/nrom256.cfg", "-m", `${BUILD}/${GAME}.map`, "-Ln", `${BUILD}/${GAME}.lbl`, "-o", rom, ...objects, "nes.lib"]);
 
   const bytes = readFileSync(join(ROOT, rom));
   console.log(`Built ${relative(process.cwd(), join(ROOT, rom))}: ${bytes.length} bytes, sha256 ${createHash("sha256").update(bytes).digest("hex")}`);

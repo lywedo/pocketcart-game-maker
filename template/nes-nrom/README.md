@@ -1,6 +1,6 @@
 # NES game template (NROM)
 
-A starting point for a one-screen NES game written in C, with a small assembly runtime. It builds a standard `.nes` file: 16 KB of program, 8 KB of tiles, mapper 0, no battery.
+A starting point for a one-screen NES game written in C, with a small assembly runtime. It builds a standard `.nes` file: 32 KB of program (NROM-256), 8 KB of tiles, mapper 0, no battery.
 
 The game in `src/main.c` is a placeholder: walk to three stars, press A on each. It exists to prove the build and the tests, and is meant to be replaced.
 
@@ -21,7 +21,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `src/pcart.h`, `src/pcart.c` | What game code calls: screen, text, sprites, sound, Link |
 | `src/main.c` | The game |
 | `src/chr.s` | Pulls the two tile tables into the ROM |
-| `cfg/nrom128.cfg` | The memory map for the linker |
+| `cfg/nrom256.cfg` | The memory map for the linker: program at `$8000` to `$FFFF` |
 | `assets/bg.png`, `assets/sprites.png` | Tile sheets: 128 pixels wide, palette PNG, colours 0 to 3. Background tiles, then sprite tiles |
 | `tools/build.mjs` | The build: tile sheets, C, assembly, then the link into one `.nes` file |
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
