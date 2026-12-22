@@ -2,7 +2,7 @@
 
 PocketCart puts one object on its page for test tools: `window.pocketcartTest`. It runs a game in the same emulator core that players get, but without a screen, a clock or a sound device, so a test can play thousands of frames in a few seconds and get the same answer every time.
 
-`tools/pcart-check.mjs` is built on it. You only need this page if you are changing that tool.
+`tools/pcart-check.mjs` and the `play`, `check` and `new` commands of `tools/pcart-mod.mjs` are built on it. You only need this page if you are changing those tools.
 
 Everything happens inside the page. A ROM passed to `inspect` or `open` stays in the browser's memory; it is not uploaded and not added to the visitor's library.
 

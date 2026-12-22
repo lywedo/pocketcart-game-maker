@@ -1,0 +1,8 @@
+# The game and everything read out of it stay on this machine.
+*.nes
+analysis/
+out/check/
+out/runs/
+out/trace/
+out/trials/
+report.html

@@ -2,7 +2,7 @@
   "name": "pocketcart-game-maker",
   "version": "0.1.0",
   "private": true,
-  "description": "A skill for AI coding agents that builds original NES games and tests them on PocketCart.",
+  "description": "A skill for AI coding agents that builds original NES games, or studies and changes an NES game you supply, and proves the result on PocketCart.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "homepage": "https://game.lywedo.com/",
   "type": "module",
@@ -10,11 +10,16 @@
     "node": ">=22"
   },
   "scripts": {
+    "doctor": "node tools/doctor.mjs",
     "check": "node tools/pcart-check.mjs",
     "portable": "node tools/pcart-portable.mjs",
-    "new-game": "node tools/new-game.mjs"
+    "new-game": "node tools/new-game.mjs",
+    "mod": "node tools/pcart-mod.mjs",
+    "selftest-mod": "node tools/selftest-mod.mjs"
   },
   "dependencies": {
+    "marked": "18.4.2",
+    "mermaid": "13.0.0",
     "playwright-core": "1.66.0"
   }
 }

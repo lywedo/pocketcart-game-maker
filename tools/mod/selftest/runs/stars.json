@@ -1,0 +1,19 @@
+{
+  "after": "start",
+  "steps": [
+    { "frames": 28, "hold": ["left", "up"] },
+    { "frames": 2, "shot": "at-star" },
+    { "frames": 2, "hold": ["a"] },
+    { "frames": 10, "shot": "one-star" },
+    { "frames": 16, "hold": ["right", "down"] },
+    { "frames": 40, "hold": ["right"] },
+    { "frames": 2 },
+    { "frames": 2, "hold": ["a"] },
+    { "frames": 2, "shot": "two-stars" },
+    { "frames": 28, "hold": ["left", "down"] },
+    { "frames": 8, "hold": ["down"] },
+    { "frames": 2 },
+    { "frames": 2, "hold": ["a"] },
+    { "frames": 30, "shot": "won" }
+  ]
+}

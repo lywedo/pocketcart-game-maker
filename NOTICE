@@ -24,5 +24,19 @@ Third-party material
   https://cc65.github.io/
 
 - playwright-core (Apache License 2.0)
-  Installed by npm for tools/pcart-check.mjs; not included here.
+  Installed by npm into the container image for tools/pcart-check.mjs and
+  tools/pcart-mod.mjs; not included here.
   https://playwright.dev/
+
+- marked (MIT License) and mermaid (MIT License)
+  Installed by npm into the container image; "pcart-mod report" uses them to
+  turn a project's ANALYSIS.md into a page with drawn diagrams. Not included
+  here. The page it writes holds the drawn diagrams, not the libraries.
+  https://marked.js.org/  https://mermaid.js.org/
+
+- The container image (Dockerfile)
+  Built on your machine from the official Node.js image, Debian packages
+  (cc65, Chromium, SDL2) and Mesen 2.1.1 (GNU GPL 3.0), which is downloaded
+  from its author's release page and checked against its published sha256.
+  None of them are included here.
+  https://github.com/SourMesen/Mesen2

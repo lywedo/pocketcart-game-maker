@@ -1,0 +1,7 @@
+{
+  "after": "boot",
+  "steps": [
+    { "frames": 2, "hold": ["start"] },
+    { "frames": 20, "shot": "play" }
+  ]
+}
