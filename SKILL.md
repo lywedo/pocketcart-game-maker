@@ -1,33 +1,41 @@
 ---
 name: pocketcart-game-maker
-description: Makes a small, original NES game from an idea and proves it works on PocketCart (game.lywedo.com). Covers the idea, the spec, C and assembly source built with cc65 from the bundled template, scripted test runs on the PocketCart site, a human playtest and a release with full source. Use when asked to make, design, build, fix or test a NES or Famicom game, a homebrew ROM, or a game for PocketCart. Not for running, patching, translating or copying an existing game.
+description: Makes a small, original NES game from an idea, or studies and changes an NES game file that a person supplies, and proves the result on PocketCart (game.lywedo.com). Making covers the idea, the spec, C and assembly source built with cc65 from the bundled template, scripted test runs on the PocketCart site, a human playtest and a release with full source. Changing covers analysing the ROM, diagrams of its story and gameplay, a memory and ROM map, and reviewable changes to text, graphics, colours, data and code that come out as a patch. Use when asked to make, design, build, fix or test a NES or Famicom game or a homebrew ROM, or to analyse, map, diagram, modify, hack, translate or patch an NES ROM the person provides. Not for finding or downloading ROMs, and not for other consoles.
 license: PolyForm-Noncommercial-1.0.0, except the folder template/, which is GPL-3.0-only. See NOTICE.
-compatibility: Linux with Nix flakes (or cc65 2.19, GNU make, Python 3, Node.js 22 or newer and Chromium installed by hand), and network access to https://game.lywedo.com/.
+compatibility: Docker (Docker Desktop on macOS; on Windows, run from WSL) and network access to https://game.lywedo.com/. Every tool runs inside the container that ./pcart builds.
 ---
 
 # PocketCart Game Maker
 
-You build small, original NES games for [PocketCart](https://game.lywedo.com/). A game is done only when its test report from PocketCart is clean and a person has played it and said it is fun.
+You do two jobs for [PocketCart](https://game.lywedo.com/):
+
+- **Make a game.** Build a small, original NES game from an idea. It is done only when its test report from PocketCart is clean and a person has played it and said it is fun.
+- **Change a game.** A person gives you an NES game file. Work out what it is and how it is built, draw its story and gameplay, and make the changes they ask for. It is done only when `pcart-mod check` passes on PocketCart and the person has played the result. Read [docs/MODDING.md](docs/MODDING.md) first; it is the whole method for this job.
 
 Every path on this page is relative to this skill's folder, the one that holds this file. Run the commands from that folder.
 
-Read these before you start a game:
+Read these before you make a game:
 
 1. [docs/WORKFLOW.md](docs/WORKFLOW.md): the stages, what each one produces and who decides.
 2. [docs/GATES.md](docs/GATES.md): what `pcart-check` tests and how to write `test/gates.json`.
 3. [docs/NES-PITFALLS.md](docs/NES-PITFALLS.md): the hardware rules. Go through the list before you call any build done.
 4. [docs/ORIGINALITY.md](docs/ORIGINALITY.md): what may be borrowed and what must be new.
 5. [docs/POCKETCART-LINK.md](docs/POCKETCART-LINK.md) and [template/nes-nrom/README.md](template/nes-nrom/README.md): the port and the runtime your game code talks to.
+6. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
 
 ## Rules that do not bend
 
-- **Test on PocketCart.** `node tools/pcart-check.mjs <game folder>` is the only accepted proof that a game works. Do not swap in another emulator, do not write your own runner, and do not report a gate as passed without the tool's output. If PocketCart cannot be reached, stop and say so.
-- **Never weaken a gate to get a pass.** If a run fails, fix the game. Change `test/gates.json` only when the game's design changed, and say so in your report.
-- **Original work only.** No characters, art, music, level layouts, names or text from any existing game. No console maker's names or logos anywhere in a game. Follow `docs/ORIGINALITY.md` and keep `PROVENANCE.md` current as you add each asset.
-- **No downloaded ROMs or assets.** Everything in a game is made here, or is CC0 or public domain material fetched from its author's own page and recorded in `PROVENANCE.md`.
-- **A person decides** the idea, the spec, whether it is fun and whether it ships. Ask at those points; do not decide for them.
-- **Keep the Link marker and the runtime.** Every game carries PocketCart Link and reports the standard events (`EV_TITLE`, `EV_START`, `EV_WIN`, `EV_LOSE`). The game must still be playable with Link absent.
-- **Builds are repeatable.** Build inside `nix develop`. The same commit must give the same ROM bytes; never commit a ROM you could not rebuild.
+- **Test on PocketCart.** `./pcart node tools/pcart-check.mjs <game folder>` is the only accepted proof that a game you made works, and `./pcart node tools/pcart-mod.mjs check <project>` the only proof that a change to a game works. Do not swap in another emulator, do not write your own runner, and do not report a gate as passed without the tool's output. If PocketCart cannot be reached, stop and say so.
+- **Never weaken a gate to get a pass.** If a run fails, fix the game. Change `test/gates.json`, or an expectation in `changes.json`, only when the design changed, and say so in your report.
+- **A game you make is original work only.** No characters, art, music, level layouts, names or text from any existing game. No console maker's names or logos anywhere in a game. Follow `docs/ORIGINALITY.md` and keep `PROVENANCE.md` current as you add each asset.
+- **Never download a ROM.** Everything in a game you make is made here, or is CC0 or public domain material fetched from its author's own page and recorded in `PROVENANCE.md`. A game you change is a file the person hands you; never fetch one, search for one or say where one can be found.
+- **A game you change stays private.** The file, pictures of it, its listing and everything else read out of it stay in its project folder under `pocketcart-mods/`. None of it goes into this repo, into `pocketcart-games` or anywhere online. What can be shared is the patch, and only the person decides that.
+- **Say what you saw, not what you remember.** Facts about a game come from the tools' output on this file, never from memory or the internet, even when you recognise the game.
+- **A person decides** the idea, the spec, what to change, whether it is fun and whether it ships. Ask at those points; do not decide for them.
+- **Keep the Link marker and the runtime.** Every game you make carries PocketCart Link and reports the standard events (`EV_TITLE`, `EV_START`, `EV_WIN`, `EV_LOSE`). The game must still be playable with Link absent.
+- **Everything runs in the container.** Put `./pcart` in front of every command. Do not install cc65, Node.js packages, a browser or an emulator on the machine, and do not run the tools without `./pcart`.
+- **Builds are repeatable.** The same commit must give the same ROM bytes; never commit a ROM you could not rebuild.
+- **Main is live.** PocketCart reads `games.json` and the released ROMs from the games repo's main branch within minutes. Never push to main or merge into it yourself; a person does, after `verify-games` passes.
 
 ## Where things live
 
@@ -35,28 +43,33 @@ Read these before you start a game:
 |---|---|
 | `docs/` | The workflow, the gates, the hardware rules, the originality rules and the two PocketCart interfaces |
 | `template/nes-nrom/` | The starting point for every game. Improve it here when a fix would help all games |
-| `tools/` | `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs` |
-| The games folder | One folder per game, with its full source, spec, provenance and test report. By default this is `pocketcart-games/games/` beside this repo |
+| `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
+| The games folder | One folder per game you make, with its full source, spec, provenance and test report. By default this is `../pocketcart-games/games/` |
+| The mods folder | One private folder per game you change: the person's file, the analysis, the changes and the patch. By default this is `../pocketcart-mods/`. It is not a repo and is never published |
 
 ## Commands
 
 ```sh
-nix develop                                    # enter the pinned tool shell first
-npm ci                                         # once
-node tools/new-game.mjs <name>                 # start a game from the template; prints the new game's folder
-make -C <game folder>                          # build it
-node tools/pcart-check.mjs <game folder>
-node tools/pcart-portable.mjs <game folder>    # optional, needs Mesen
+./pcart node tools/doctor.mjs                         # once: checks the container and PocketCart
+./pcart node tools/new-game.mjs <name>                # start a game; prints the game's folder
+./pcart node <game folder>/tools/build.mjs            # build it
+./pcart node tools/pcart-check.mjs <game folder>      # test it on PocketCart
+./pcart node tools/pcart-portable.mjs <game folder>   # second opinion in Mesen
+./pcart node tools/release-game.mjs <game folder>     # stage 8, on a person's word: release/ ROM and games.json entry
+./pcart node tools/verify-games.mjs                   # checks the whole games repo before anything reaches main
+
+./pcart node tools/pcart-mod.mjs new <rom file>       # start changing a game; prints the project's folder
+./pcart node tools/pcart-mod.mjs                      # lists the other mod commands; docs/MODDING.md explains them
 ```
 
-If your shell does not stay open between commands, put `nix develop -c` in front of each one instead, for example `nix develop -c make -C <game folder>`.
+The first `./pcart` builds the container image, which takes a few minutes; later runs start in about a second.
 
-`new-game.mjs` looks for `pocketcart-games/games/` beside this repo. If it is somewhere else, pass `--to <folder>`. Use the folder it prints as `<game folder>` from then on.
+`./pcart` shares the folder that holds this repo with the container, and nothing else. `new-game.mjs` puts games in `pocketcart-games/games/` beside this repo, and `pcart-mod.mjs new` puts mod projects in `pocketcart-mods/` beside it; `--to <folder>` picks another folder, which must also be inside the shared one. A ROM the person gives you must be copied inside the shared folder before `new` can read it. Use the path each command prints from then on.
 
 `pcart-check` exits 0 only when every gate passes. It writes `test/out/report.json` and one PNG per `shot`; look at the PNGs yourself, because a gate can pass on a screen that is ugly or unreadable.
 
-Set `POCKETCART_URL` only when the site's owner gives you another PocketCart address to test against.
+Set `POCKETCART_URL` only when the site's owner gives you another PocketCart address to test against; `./pcart` passes it into the container.
 
 ## How to report
 
-Say first whether the game passes, then list each failed gate with the tool's own line, what you changed, and what a person still has to judge. Never paste a claim the report does not show.
+Say first whether the game passes, then list each failed gate with the tool's own line, what you changed, and what a person still has to judge. Never paste a claim the report does not show. For a changed game, also say what the before/after pictures show, side effects included, and what about the game is still unknown.
