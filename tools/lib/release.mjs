@@ -3,18 +3,16 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { GatesError, readGates } from "./gates.mjs";
 import { RomError, readRom } from "./ines.mjs";
 import { COLOUR, NAME, SHA256, YEAR, packageProblems, proofProblems, textProblem } from "./package.mjs";
 import { hashes } from "./project.mjs";
+import { PLACEHOLDER, templateFolder, templateOf } from "./template.mjs";
 
 export const LIST = "games.json";
 export const LIST_FORMAT = 1;
 export const MAX_GAMES = 200;
 export const MAX_ROM_BYTES = 1024 * 1024 + 16;
-export const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "template", "nes-nrom");
-export const PLACEHOLDER = "pocketcart-template";
 export const NEEDED = [
   ["README.md"],
   ["LICENSE"],
@@ -190,12 +188,13 @@ function filesUnder(root, sub = "") {
   });
 }
 
-/** Files in tools/ and cfg/ that are not the template's own, with the game's name put in. */
+/** Files in tools/ and cfg/ that differ from those of the game's own template, with the game's name put in. */
 export function changedBuildFiles(folder, id) {
+  const template = templateFolder(templateOf(folder));
   const out = [];
   for (const dir of RUN_ON_BUILD) {
     const theirs = new Set(filesUnder(join(folder, dir)));
-    const ours = new Set(filesUnder(join(TEMPLATE, dir)));
+    const ours = new Set(filesUnder(join(template, dir)));
     for (const file of new Set([...theirs, ...ours])) {
       const rel = `${dir}/${file}`;
       if (!theirs.has(file) || !ours.has(file)) {
@@ -203,7 +202,7 @@ export function changedBuildFiles(folder, id) {
         continue;
       }
       const a = readFileSync(join(folder, rel));
-      const b = Buffer.from(readFileSync(join(TEMPLATE, rel), "latin1").replaceAll(PLACEHOLDER, id), "latin1");
+      const b = Buffer.from(readFileSync(join(template, rel), "latin1").replaceAll(PLACEHOLDER, id), "latin1");
       if (!a.equals(b)) out.push(rel);
     }
   }

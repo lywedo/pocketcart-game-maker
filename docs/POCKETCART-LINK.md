@@ -10,14 +10,14 @@ Version 2 adds **haptic cues**: the game names what just happened (a light hit, 
 
 PocketCart fits the port only when both are true:
 
-1. The ROM is mapper 0 (NROM).
+1. The ROM is mapper 0 (NROM) or mapper 4 (MMC3).
 2. The ROM contains the twelve ASCII bytes `PCART-LINK-1` somewhere after its 16-byte header.
 
-The template's `runtime.s` holds that marker. A ROM without it is never given a port, so old games behave exactly as before. The marker is the same for versions 1 and 2, because version 2 only gives a meaning to a write that version 1 told games never to make.
+Each template's `runtime.s` holds that marker. A ROM without it is never given a port, so old games behave exactly as before. The marker is the same for versions 1 and 2, because version 2 only gives a meaning to a write that version 1 told games never to make.
 
 ## The registers
 
-The port lives at `$4100` to `$4103`, in the address range the console leaves to the cartridge and NROM leaves empty.
+The port lives at `$4100` to `$4103`, in the address range the console leaves to the cartridge and both NROM and MMC3 leave unused.
 
 | Address | Read | Write |
 |---|---|---|
@@ -32,7 +32,7 @@ The read values are constant, so they never change what a game does from one run
 
 Read `$4100` and `$4101` once at start-up. If they are `$50` and `$43`, Link is present and `$4102` holds its version. Anything else means no Link. Where there is no port, a read of `$41xx` returns whatever was last on the bus, which is `$41`; checking both bytes makes a false match impossible in practice.
 
-The template does this for you and stores the version in `pc_link` (0 when absent). Use `pc_event()`, `pc_haptic()` and `pc_rumble()` from `pcart.h`; all three do nothing when the host cannot take them.
+Both templates do this for you and store the version in `pc_link` (0 when absent). Use `pc_event()`, `pc_haptic()` and `pc_rumble()` from `pcart.h`; all three do nothing when the host cannot take them.
 
 ## Events
 

@@ -12,7 +12,10 @@ const SILENCE = 0.01;
 const SPRITES_PER_LINE = 8;
 const RANDOM_RAM_SEED = 0x5eed;
 const HEADER = 16;
-const MAPPERS = { 0: { name: "NROM", maxSize: HEADER + 32768 + 8192 } };
+const MAPPERS = {
+  0: { name: "NROM", maxSize: HEADER + 32768 + 8192 },
+  4: { name: "MMC3", maxSize: HEADER + 65536 + 262144 },
+};
 const USAGE = "usage: pcart-check.mjs <game-folder> [--url <address>] [--out <folder>] [--only <run>]";
 const PARTIAL = 3;
 const BENCH_NEEDS = ["haptics", "cheats"];

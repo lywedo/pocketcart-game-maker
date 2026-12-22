@@ -20,9 +20,16 @@ Read these before you make a game:
 2. [docs/GATES.md](docs/GATES.md): what `pcart-check` tests and how to write `test/gates.json`.
 3. [docs/NES-PITFALLS.md](docs/NES-PITFALLS.md): the hardware rules. Go through the list before you call any build done.
 4. [docs/ORIGINALITY.md](docs/ORIGINALITY.md): what may be borrowed and what must be new.
-5. [docs/POCKETCART-LINK.md](docs/POCKETCART-LINK.md) and [template/nes-nrom/README.md](template/nes-nrom/README.md): the port and the runtime your game code talks to.
+5. [docs/POCKETCART-LINK.md](docs/POCKETCART-LINK.md) and [template/nes-nrom/README.md](template/nes-nrom/README.md): the port and the runtime your game code talks to. For an MMC3 game, read [template/nes-mmc3/README.md](template/nes-mmc3/README.md) too.
 6. [docs/PACKAGE.md](docs/PACKAGE.md): what a released game carries besides its ROM: cover, English and Chinese text, controls, cheats and haptic patterns. Read it before stage 3, because the cheats and cues are built into the game.
 7. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
+
+## Which template
+
+Pick one when you write the spec.
+
+- `nes-nrom` (mapper 0): 32 KB of program, 8 KB of graphics, one fixed screen layout. Start here; it is simpler and costs less time each frame.
+- `nes-mmc3` (mapper 4): 64 KB of program, up to 256 KB of graphics, a 512 pixel wide picture and up to ten splits a frame. Choose it when the game needs more than 8 KB of tiles, animated or layered backgrounds, split-screen scrolling, or more data than fits. Each split costs processor time; its README has the numbers.
 
 ## Rules that do not bend
 
@@ -43,7 +50,7 @@ Read these before you make a game:
 | Path | What |
 |---|---|
 | `docs/` | The workflow, the gates, the hardware rules, the originality rules, the game package and the two PocketCart interfaces |
-| `template/nes-nrom/` | The starting point for every game. Improve it here when a fix would help all games |
+| `template/nes-nrom/`, `template/nes-mmc3/` | The starting points for every game. Improve them here when a fix would help all games; a fix to code both share goes in both |
 | `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `make-cover.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
 | The games folder | One folder per game you make, with its full source, spec, provenance, `game.json`, cover and test report. By default this is `../pocketcart-games/games/` |
 | The mods folder | One private folder per game you change: the person's file, the analysis, the changes and the patch. By default this is `../pocketcart-mods/`. It is not a repo and is never published |
@@ -52,7 +59,7 @@ Read these before you make a game:
 
 ```sh
 ./pcart node tools/doctor.mjs                         # once: checks the container and PocketCart
-./pcart node tools/new-game.mjs <name>                # start a game; prints the game's folder
+./pcart node tools/new-game.mjs <name> [--template nes-nrom|nes-mmc3]   # start a game (default nes-nrom); prints its folder
 ./pcart node <game folder>/tools/build.mjs            # build it
 ./pcart node tools/pcart-check.mjs <game folder>      # test it on PocketCart
 ./pcart node tools/pcart-portable.mjs <game folder>   # second opinion in Mesen

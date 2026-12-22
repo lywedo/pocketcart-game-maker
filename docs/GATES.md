@@ -24,8 +24,8 @@ For the ROM file:
 | Gate | Passes when |
 |---|---|
 | `opens` | PocketCart accepts the file as an NES game |
-| `mapper` | The cartridge type is one the template builds (mapper 0, NROM) |
-| `size` | The file is no larger than that cartridge allows |
+| `mapper` | The cartridge type is one a template builds: mapper 0 (NROM) or mapper 4 (MMC3) |
+| `size` | The file is no larger than that cartridge allows: 32 KB of program and 8 KB of graphics for mapper 0, 64 KB and 256 KB for mapper 4, plus the header |
 | `link` | The ROM carries the PocketCart Link marker |
 | `battery` | The header's battery-save bit matches `expect.battery` (off unless stated) |
 
@@ -35,7 +35,7 @@ For each run in `gates.json`:
 |---|---|
 | `cheats` | PocketCart could read every code line of the run's cheats. Only for a run that lists `cheats`; when it fails, the run is not played |
 | `runs` | The game plays every step without crashing the emulator |
-| `speed` | The game finished every frame in time. The template reports each late frame through Link; the limit is 0 unless `maxLag` says otherwise |
+| `speed` | The game finished every frame in time. Each template's runtime reports each late frame through Link; the limit is 0 unless `maxLag` says otherwise |
 | `events` | The Link events the game reported are exactly the list in `expect.events`, in order |
 | `rumble` | The number of rumble requests equals `expect.rumbles` |
 | `haptics` | The haptic cues the game sent match `expect.haptics` exactly: each code as often as stated, and no code that is not listed |
@@ -128,8 +128,8 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 - `haptics` shows the expected and the recorded counts, by decimal cue code. No cues at all usually means the game calls `pc_rumble()` or the site's Link is older than version 2.
 - `events` shows what was expected and what arrived, as hexadecimal codes. A missing event usually means the scripted presses did not reach the goal: look at the screenshots of the steps before it.
 - `speed` names the first late frame. Open the step that covers that frame and look for the heavy work: too many sprites built in C, a screen-sized loop while the picture is on.
-- `memory` means a variable is read before it is set. The template clears all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
-- `repeatable` failing while `memory` passes means the game uses something that differs between runs. Nothing in the template does; look at what you added.
+- `memory` means a variable is read before it is set. Both templates clear all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
+- `repeatable` failing while `memory` passes means the game uses something that differs between runs. Nothing in either template does; look at what you added.
 
 ## The second opinion
 

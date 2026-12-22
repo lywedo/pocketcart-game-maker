@@ -28,6 +28,21 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 19. **Region.** NTSC timing, 60 frames a second. PocketCart does not emulate PAL.
 20. **Link.** Call `pc_event()` for title, start, win and lose. Never branch gameplay on `pc_link`; use it only for extras (haptic cues, a "LINK ON" badge).
 
+## MMC3 (`template/nes-mmc3`)
+
+The points above still hold, except the header, the program size and the number of tiles. That template's README explains how to use its bands and banks; this is what lies behind them. The numbers were measured on PocketCart and in Mesen, not on a console.
+
+21. **Power on.** Only `$E000` to `$FFFF` is certain to be mapped. The reset code lives there and sets every bank register, the mirroring and the interrupt before anything else. PocketCart happens to map the other banks too, so a mistake here shows only elsewhere.
+22. **Tables.** Background tiles from `$0000`, sprite tiles from `$1000`, sprites 8 by 8. The board counts scanlines by watching the picture chip move from one table to the other; any other layout miscounts on a real board. Never change bits 3 to 5 of `pc_ppu_ctrl`.
+23. **The counter.** On a real board `$C000` holds the reload value and `$C001` asks for a reload at the next count. PocketCart sets the counter at once from `$C000` and takes the reload value from `$C001`. Both give an interrupt after n+1 counts if you write n to `$C000` and then to `$C001`. Right after an interrupt `$C000` alone is enough, because the counter stands at 0. Do not use n = 0; real chips differ there.
+24. **When it counts.** Once a line near dot 260, right of the picture, and only while the picture is on. The line before the picture counts too, so n is one more than you would expect. Arm the counter only after the last write to the picture chip in the vertical blank.
+25. **Where a split lands.** For a band that starts on line L the interrupt comes at the end of line L-2, and the last write lands on line L-1 (dot 52 to 65 in the placeholder; dot 164 at worst, with data banks being mapped at the same time). The console copies the coarse scroll at dot 257 of line L-1. So line L is always right and line L-1 is a mix. Nothing else is touched. Line L-1 must therefore look the same in every column, and when the bank changes its whole row must use slot 0 tiles only.
+26. **Check the lines in the art.** A bank split whose L is the first line of its separator row is one line too early: it spoils the last line of the row above. A row that starts at line R takes L from R+1 to R+8; use R+4.
+27. **Bank writes.** A bank change takes two writes, to `$8000` and `$8001`. An interrupt between them would send the second to the wrong register. `pc_far_map` holds interrupts off for those few cycles and leaves `$8000` pointing at slot 1, which the split code relies on. Do not write these registers yourself, and do not keep interrupts off for more than about 50 cycles while splits are on.
+28. **Bank numbers.** Slots 0 and 1 are 2 KB and take an even 1 KB bank number. A real board ignores the lowest bit; PocketCart does not.
+29. **Late frames.** The splits leave the scroll and the bank of the last band behind. Every vertical blank must set the top band again and arm the counter, even when the game's frame is not ready. The runtime does.
+30. **Vertical blank time.** The fullest case (sprites, palette, 68 queued tiles, six slots, the counter) takes 2,154 of about 2,273 cycles. There is no room for more work there.
+
 ## Before you say "done"
 
 - The build is clean and the map file shows free space.

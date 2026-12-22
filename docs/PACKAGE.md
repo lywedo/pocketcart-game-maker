@@ -103,7 +103,7 @@ Two more rules keep out codes the cheat engine cannot run:
 
 PocketCart feeds the lines to the same cheat engine that runs codes a player types. A RAM code (address below `$0800`) is written into memory after every frame for as long as the cheat is on. Players can switch a cheat on or off before starting and from the pause menu while playing.
 
-The template makes cheats safe to switch off again. It keeps eight **cheat switches** at `$03F8` to `$03FF`. `pc_frame()` copies them into `pc_switch[0]` to `pc_switch[7]` and clears them, so `pc_switch[n]` is non-zero only while something keeps writing the address. A cheat that holds switch 0 is `"code": ["03F8:01"]`, and the game reads it with `if (pc_switch[0])`. On other emulators the same code works as an ordinary RAM cheat.
+Both templates make cheats safe to switch off again. Each keeps eight **cheat switches** at `$03F8` to `$03FF`. `pc_frame()` copies them into `pc_switch[0]` to `pc_switch[7]` and clears them, so `pc_switch[n]` is non-zero only while something keeps writing the address. A cheat that holds switch 0 is `"code": ["03F8:01"]`, and the game reads it with `if (pc_switch[0])`. On other emulators the same code works as an ordinary RAM cheat.
 
 Every cheat must be proven: at least one run in `test/gates.json` lists its id under `"cheats"`, and that run's gates show the cheat doing its job (for example, the run that normally loses no longer reports the lose event). `release-game` refuses a cheat no passing run uses. Say in the description when a cheat only takes effect at the start of a new game.
 
@@ -179,7 +179,7 @@ A release stops, with each reason named, when:
 
 - `game.json` is missing, is not valid JSON, has a key this page does not list, or breaks a rule above;
 - any localized text lacks `en` or `zh`;
-- the title is still the template's own;
+- the title is still a template's own;
 - `assets/cover.png` is missing, is not a 960 by 512 PNG or is too large;
 - a named screenshot is not in `test/out/`;
 - `cheats` is empty, a code line is not one of the two forms, or a cheat is not used by a passing run in the test report;

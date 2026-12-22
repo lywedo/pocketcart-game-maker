@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
-// Runs the release tools on a throwaway games repo holding the template's placeholder game.
+// Runs the release tools on a throwaway games repo holding the placeholder game of each template.
 // The test report and pictures it writes stand in for a pcart-check pass; only pcart-check itself plays the game.
 
 import { spawnSync } from "node:child_process";
@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPixels, writeIndexed } from "./lib/png.mjs";
 
@@ -26,6 +26,7 @@ const RELEASE = join(TOOLS, "release-game.mjs");
 const VERIFY = join(TOOLS, "verify-games.mjs");
 const COVER = join(TOOLS, "make-cover.mjs");
 const ID = "demo-game";
+const BANKED_ID = "banked-game";
 const CHEAT_CODE = ["03F8:01"];
 const MANIFEST = {
   package: 1,
@@ -107,15 +108,15 @@ try {
   const made = node(NEW_GAME, ID, "--to", join(repo, "games"));
   if (made.status !== 0) throw new Error(`new-game failed:\n${made.text}`);
 
-  const built = () => {
-    const done = node(join(game, "tools", "build.mjs"));
+  const built = (folder = game) => {
+    const done = node(join(folder, "tools", "build.mjs"));
     if (done.status !== 0) throw new Error(`the build failed:\n${done.text}`);
-    return readFileSync(join(game, "build", `${ID}.nes`));
+    return readFileSync(join(folder, "build", `${basename(folder)}.nes`));
   };
-  const passReport = (forSha, runs = RUNS) => {
-    mkdirSync(dirname(report), { recursive: true });
+  const passReport = (forSha, runs = RUNS, path = report) => {
+    mkdirSync(dirname(path), { recursive: true });
     const gates = [{ run: "rom", gate: "boots", ok: true, detail: "stand-in" }];
-    writeJson(report, { tool: "pcart-check", passed: true, rom: { sha256: forSha }, gates, runs });
+    writeJson(path, { tool: "pcart-check", passed: true, rom: { sha256: forSha }, gates, runs });
   };
   const kept = (paths, work) => {
     const before = paths.map((path) => [path, existsSync(path) ? readFileSync(path) : null]);
@@ -399,6 +400,69 @@ try {
   step("passes the repo with that cover", VERIFY, [repo, "--no-build"], {
     says: ["All checks pass, without rebuilding."],
   });
+
+  console.log("a game made from nes-mmc3");
+  const banked = join(repo, "games", BANKED_ID);
+  const bankedReport = join(banked, "test", "out", "report.json");
+  step("names the templates when asked for an unknown one", NEW_GAME, [BANKED_ID, "--template", "nes-none"], {
+    status: 2,
+    says: ["no template named nes-none; the templates are nes-mmc3, nes-nrom"],
+  });
+  const make = [BANKED_ID, "--template", "nes-mmc3", "--to", join(repo, "games")];
+  step("makes the game", NEW_GAME, make, { says: ["from nes-mmc3"] }, () =>
+    existsSync(join(banked, "cfg", "mmc3.cfg")) ? [] : ["it has no cfg/mmc3.cfg"],
+  );
+  writeJson(join(banked, "game.json"), { ...MANIFEST, title: { en: "Banked Game", zh: "分页游戏" } });
+  writeFileSync(join(banked, "PLAYTEST.md"), "# Playtest\n\nStand-in for the self-test.\n");
+  drawPicture(join(banked, "assets", "cover.png"), 960, 512);
+  drawPicture(join(banked, "test", "out", "win-play.png"), 256, 240);
+  drawPicture(join(banked, "test", "out", "win-won.png"), 256, 240);
+  const bankedRom = built(banked);
+  passReport(sha(bankedRom), RUNS, bankedReport);
+  step("releases it as mapper 4", RELEASE, [banked], { says: [`Added ${BANKED_ID}`] }, () => {
+    const { games } = readJson(list);
+    const out = [];
+    if (games.map((g) => `${g.id} ${g.mapper}`).join() !== `${ID} 0,${BANKED_ID} 4`) {
+      out.push(`games.json lists ${games.map((g) => `${g.id} as mapper ${g.mapper}`).join(", ")}`);
+    }
+    if (games[1]?.sha256 !== sha(bankedRom)) out.push("the entry has another sha256");
+    if (!readFileSync(join(banked, "release", `${BANKED_ID}.nes`)).equals(bankedRom)) {
+      out.push("release/ does not hold the built ROM");
+    }
+    return out;
+  });
+  step("passes a repo with a game of each template, rebuilding both", VERIFY, [repo], {
+    says: ["2 games listed", `ok   ${ID}`, `ok   ${BANKED_ID}`, "All checks pass."],
+  });
+  const reports = (name, paths, change, files) =>
+    kept(paths, () => {
+      change();
+      step(name, VERIFY, [repo], { status: 1, says: ["1 problem;", `during a build: ${files}. Read them`] });
+    });
+  const packer = join(banked, "tools", "pack-screen.mjs");
+  const layout = join(banked, "cfg", "mmc3.cfg");
+  const plainLayout = join(banked, "cfg", "nrom256.cfg");
+  reports(
+    "reports a changed file in its tools/",
+    [packer],
+    () => appendFileSync(packer, "\n"),
+    "tools/pack-screen.mjs",
+  );
+  reports("reports a changed file in its cfg/", [layout], () => appendFileSync(layout, "\n"), "cfg/mmc3.cfg");
+  reports(
+    "reports the other template's cfg/ file",
+    [plainLayout],
+    () => writeFileSync(plainLayout, readFileSync(join(game, "cfg", "nrom256.cfg"))),
+    "cfg/nrom256.cfg",
+  );
+  kept([layout], () => {
+    rmSync(layout);
+    step("reports a game whose cfg/ fits no template", VERIFY, [repo], {
+      status: 1,
+      says: [`${BANKED_ID}: not rebuilt`, "cfg/nrom256.cfg", "tools/build.mjs"],
+    });
+  });
+  rmSync(banked, { recursive: true });
 
   console.log("an empty repo");
   rmSync(list);

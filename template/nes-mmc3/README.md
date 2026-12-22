@@ -1,0 +1,141 @@
+# NES game template (MMC3)
+
+A starting point for an NES game written in C whose screen is cut into bands that scroll on their own and swap their own tiles. It builds a standard `.nes` file for mapper 4 (MMC3): 64 KB of program, 8 to 256 KB of tiles, no battery.
+
+It offers everything the plain template (`nes-nrom`) does, with the same names and meanings. This page covers what it adds, then how to build. Use the plain template for a game that needs none of it.
+
+The game in `src/main.c` is a placeholder: walk to three stars, press A on each. The clouds, the hills and the water behind it move at their own speeds. It exists to prove the build and the tests, and is meant to be replaced.
+
+## Build
+
+```sh
+node tools/build.mjs          # build/pocketcart-template.nes
+node tools/build.mjs clean    # removes build/
+```
+
+Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) has both: put its `pcart` script in front of each command. The ROM's file name is `GAME` at the top of `tools/build.mjs`.
+
+## Files
+
+| Path | What |
+|---|---|
+| `src/runtime.s` | Start-up, the once-a-frame picture update, the splits, controller reading, the cheat switches, the sprite list, PocketCart Link detection |
+| `src/far.s` | Draws a packed screen from a data bank |
+| `src/pcart.h`, `src/pcart.c` | What game code calls |
+| `src/main.c` | The game |
+| `src/screens.s` | The placeholder's scene, packed, in data bank 0. Written by `tools/make-art.mjs` |
+| `src/chr.s` | Pulls the tiles into the ROM |
+| `cfg/mmc3.cfg` | The memory map for the linker |
+| `assets/chr/*.png` | The tile sheets |
+| `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
+| `game.json` | The game's package: title, text in English and Chinese, controls, cheats, haptic patterns |
+| `tools/build.mjs` | The build |
+| `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
+| `tools/pack-screen.mjs` | Packs a screen for `pc_far_screen()`; its first lines describe the format |
+| `tools/make-art.mjs` | Redraws the template's own art; a real game brings its own |
+| `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
+
+## Tile sheets and banks
+
+Put tile sheets in `assets/chr/<name>.png`: palette PNG, 128 pixels wide, colours 0 to 3, height a multiple of 32. Every 32 pixels are one 1 KB bank of 64 tiles. The build joins the sheets in name order and fills up to the next power of two, from 8 to 256 KB. For each sheet it writes the number of its first bank into `build/chr.h` (for C) and `build/chr.inc` (for assembly): `bg-water.png` becomes `CHR_BG_WATER`.
+
+The picture chip sees six slots:
+
+| Slot | Holds | Bank number |
+|---|---|---|
+| 0 | Background tiles `$00` to `$7F` | Even; two banks |
+| 1 | Background tiles `$80` to `$FF` | Even; two banks. Every band can have its own |
+| 2, 3, 4, 5 | Sprite tiles `$00`, `$40`, `$80` and `$C0` up | Any; one bank each |
+
+```c
+#include "chr.h"
+
+pc_chr(0, CHR_BG_COMMON);       /* shown from the next pc_frame() */
+```
+
+Sheets for slots 0 and 1 must be a multiple of 64 pixels high, and must start at an even bank. Background sheets that come first in name order (`bg-…` before `spr-…`) always do.
+
+## Bands
+
+Two screens lie side by side and make a picture 512 pixels wide. `pc_text()`, `pc_tiles()` and `pc_put()` take x 32 to 63 for the second one, and `pc_fill()` fills both.
+
+Fill the list of splits from top to bottom, then call `pc_frame()`:
+
+```c
+pc_scroll_x = 0;                                     /* the band from line 0 */
+pc_split_begin();
+pc_split(40, clouds, PC_KEEP);                       /* line, scroll 0 to 511, slot 1's bank */
+pc_split(124, water, CHR_BG_WATER + 2 * frame);
+pc_split(172, 0, CHR_BG_GROUND);
+pc_frame();
+```
+
+- At most ten splits. `line` is the first scanline of the band, from 2 to 239, and each is at least 2 below the one before. A split that breaks this is dropped.
+- The list stays on screen until you begin a new one. `pc_split_begin()` with nothing after it removes every split. Change the scroll of a band by filling the whole list again.
+- Set `pc_ppu_ctrl` and slot 1 before `pc_split_begin()`.
+- `pc_scroll_y` moves the whole picture but not the splits. If you use it, move the lines by the same amount.
+
+**From assembly.** `pc_split_add` is `pc_split()` without the C call: put the line in A and the rest in `pc_split_xlo`, `pc_split_xhi` and `pc_split_bank`. When the lines never change, there is a faster way than filling the list again:
+
+1. With the screen off, fill the list once and call `pc_split_copy`.
+2. On a frame where a scroll or a bank changes, call `pc_split_reuse`. It returns X. Write the scroll of split n (the first is 1) to `pc_band_x + n,x` and its bank to `pc_band_bank + n,x`. Write every split, not only the ones that changed. Scrolls stay in the half of the picture where the list first put them.
+
+**Drawing for a split.** A split disturbs one scanline, the one just above the band's first line L. Everything from L down is the new band. So:
+
+- **Only the scroll changes:** line L-1 must look the same in every column. The easy way is to start the band on a row of tiles and leave the last line of the row above empty. The placeholder also leaves the first line of the band empty; that is a spare.
+- **The bank changes too:** line L-1 must be inside a row of slot 0 tiles that look the same in every column, with one palette along the whole row. Such a row that starts at line R allows L from R+1 to R+8. Use the middle, R+4.
+
+"Every column" means all that can scroll into view, on both screens.
+
+## Program and data banks
+
+| Banks | Where | What |
+|---|---|---|
+| 4 to 7 | `$8000` to `$FFFF`, always | All code and constants, 32 KB. C needs no bank switching |
+| 0 to 3 | `$8000` to `$9FFF`, on request | Data: segments `FAR0` to `FAR3`, 8 KB each |
+
+A data bank hides the first quarter of the program while it is mapped. So only code in the segment `FIXED` (`$F800` up) may map one:
+
+```asm
+.import pc_far_map, pc_far_home
+.segment "FIXED"
+    lda #0                      ; bank 0
+    jsr pc_far_map
+    ...                         ; read $8000-$9FFF; call nothing outside FIXED
+    jsr pc_far_home
+```
+
+Both calls keep X and Y. They may run while the picture is on and splits are working. Never write `$8000` to `$FFFF` yourself: the split code relies on the state these two leave behind.
+
+`pc_far_screen(data, PC_FAR0, 0x20)` draws a packed screen from a data bank, with the screen off. `0x24` draws on the second screen.
+
+## What it costs
+
+Measured in Mesen, in processor cycles; a frame has 29,780:
+
+| What | Cycles |
+|---|---|
+| One split | 79, and 67 for the last |
+| Ten splits | 778 |
+| `pc_split_begin()` | 55 |
+| `pc_split()` from C | about 165, plus the call |
+| `pc_split_add` from assembly | about 80, plus the call |
+| The vertical blank work at its fullest: sprites, palette, 68 queued tiles, six slots | 2,154 |
+| `pc_far_screen()` for one screen of the placeholder | about 30,000, so one frame |
+
+## Everything else
+
+- Call `pc_frame()` once per frame. Everything you changed appears together at the next vertical blank.
+- With the screen on, change tiles with `pc_put()` or `pc_tiles()` only. With it off, use `pc_fill()`, `pc_text()` and `pc_far_screen()`.
+- Report `EV_TITLE`, `EV_START`, `EV_WIN` and `EV_LOSE` with `pc_event()`; use `0x10` to `0xEF` for your own events.
+- Say what the player should feel with `pc_haptic(HAPTIC_HURT)`. Your own cues, `0x10` to `0x7F`, need a pattern under `haptics` in `game.json`.
+- A cheat is a switch: `pc_switch[n]` is non-zero while the cheat code `03F8:01` (for switch 0, up to `03FF:01` for switch 7) is on. Test it where its effect belongs, on every frame. The addresses are fixed in `cfg/mmc3.cfg`; do not move them. Each cheat needs an entry in `game.json` and a run in `test/gates.json`, as the placeholder's "Endless time" has.
+- If a frame is late, the runtime shows the last one again, bands included, and counts it in `pc_lag`.
+
+In pocketcart-game-maker, `docs/NES-PITFALLS.md` lists the hardware rules, `docs/POCKETCART-LINK.md` describes the port and `docs/PACKAGE.md` lists every field of `game.json`.
+
+## Licence
+
+GNU General Public License, version 3 only; see [LICENSE](LICENSE). The font in the background sheet comes from font8x8 (public domain); see [assets/PROVENANCE.md](assets/PROVENANCE.md). Built ROMs include small parts of the cc65 runtime library (zlib licence).
+
+Made with AI assistance.

@@ -5,7 +5,7 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 | # | Stage | What it produces (in `games/<name>/`) | Who decides |
 |---|---|---|---|
 | 1 | Idea | `IDEA.md`: the hook in two sentences, and why it is fun for three minutes. Offer two or three ideas | **A person picks one** |
-| 2 | Spec | `SPEC.md`: goal, how you win and lose, controls, screens, list of art and sounds, limits (sprites per line, tiles, program size), the test runs you will script, what is out of scope, and the name check from [ORIGINALITY.md](ORIGINALITY.md) | **A person approves** |
+| 2 | Spec | `SPEC.md`: goal, how you win and lose, controls, screens, the template (`nes-nrom` or `nes-mmc3`), list of art and sounds, limits (sprites per line, tiles, program size), the test runs you will script, what is out of scope, and the name check from [ORIGINALITY.md](ORIGINALITY.md) | **A person approves** |
 | 3 | Build | Source in `src/`, art in `assets/*.png`, one `PROVENANCE.md` row per asset | Agent |
 | 4 | Compile | `build/<name>.nes` from `./pcart node <game folder>/tools/build.mjs` | Machine |
 | 5 | Test | `test/out/report.json` and screenshots from `pcart-check`, every gate passing | Machine |
@@ -15,11 +15,11 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 
 ## Stage notes
 
-**1. Idea.** One screen, one mechanic, one clear goal. A game that needs scrolling, saving or more than 32 KB of program is a later game, not a first one.
+**1. Idea.** One screen, one mechanic, one clear goal. A game that needs scrolling, saving or more than 32 KB of program is a later game, not a first one; when its turn comes, the `nes-mmc3` template covers scrolling and size.
 
 **2. Spec.** Write the test runs before the code: the button presses that win, the presses (or the waiting) that lose, and the events each run must report. If you cannot script a win, the design is not clear enough yet.
 
-**3. Build.** Start with `./pcart node tools/new-game.mjs <name>`. Replace the placeholder game in `src/main.c`, keep `src/runtime.s`, `src/pcart.c` and `src/pcart.h` unless the game truly needs a change there. Draw art as 128 pixel wide, four colour palette PNG files. Add each asset to `PROVENANCE.md` when you add the file, not at the end.
+**3. Build.** Start with `./pcart node tools/new-game.mjs <name>`, adding `--template nes-mmc3` if the spec chose it. Start with `nes-nrom` unless the game needs more than 8 KB of tiles, animated or layered backgrounds, split-screen scrolling, or more data than fits. Replace the placeholder game in `src/main.c`, keep `src/runtime.s`, `src/pcart.c` and `src/pcart.h` (in `nes-mmc3`, also `src/far.s`) unless the game truly needs a change there. Draw art as 128 pixel wide, four colour palette PNG files; `nes-mmc3` keeps its tile sheets in `assets/chr/`, by the rules in [its README](../template/nes-mmc3/README.md). Add each asset to `PROVENANCE.md` when you add the file, not at the end.
 
 Wire two extras while you write the game, because a release needs at least one cheat and players notice the other:
 
@@ -58,4 +58,4 @@ Then it writes the ROM and pictures into `release/` and the game's entry into th
 - **A gate fails:** fix the game, not the gate. See the rule in [SKILL.md](../SKILL.md).
 - **PocketCart and Mesen disagree:** PocketCart decides whether the game ships, but a Mesen failure usually means the game relies on something no real console promises. Find the cause before going on.
 - **Someone says "this looks like X":** stop and follow the too-close steps in [ORIGINALITY.md](ORIGINALITY.md).
-- **The template has a bug:** fix it in `template/nes-nrom/`, prove the placeholder still passes, then copy the fix into the game.
+- **A template has a bug:** fix it in `template/nes-nrom/` or `template/nes-mmc3/`, in both if they share the code. Prove each changed placeholder still passes, then copy the fix into the game.
