@@ -12,7 +12,7 @@ make GAME=my-game    # another file name
 make clean
 ```
 
-Needs cc65 2.19, GNU make and Python 3 (standard library only). The agent repo's `nix develop` shell provides them.
+Needs cc65 2.19, GNU make and Python 3 (standard library only). The `nix develop` shell in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) provides them.
 
 ## Files
 
@@ -55,7 +55,7 @@ void main(void) {
 - Report `EV_TITLE`, `EV_START`, `EV_WIN` and `EV_LOSE` with `pc_event()`; use `0x10` to `0xEF` for your own events.
 - `pc_link` is 0 away from PocketCart. `pc_event()` and `pc_rumble()` already check it.
 
-The agent repo's `docs/NES-PITFALLS.md` lists the hardware rules, and `docs/POCKETCART-LINK.md` describes the port.
+In pocketcart-game-maker, `docs/NES-PITFALLS.md` lists the hardware rules and `docs/POCKETCART-LINK.md` describes the port.
 
 ## Licence
 

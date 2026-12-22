@@ -1,5 +1,5 @@
 {
-  description = "PocketCart agent: build original NES games and test them on PocketCart";
+  description = "PocketCart Game Maker: build original NES games and test them on PocketCart";
 
   # One exact nixpkgs commit (nixos-26.05), so everyone builds with the same cc65 and gets the same ROM bytes.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/70cc4559b10a6062b05ff1af17e0add065ccaed9";

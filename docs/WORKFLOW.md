@@ -33,7 +33,7 @@ Every game goes through the same eight stages. Each stage leaves a file behind a
 
 ## When something goes wrong
 
-- **A gate fails:** fix the game, not the gate. See the rule in [AGENTS.md](../AGENTS.md).
+- **A gate fails:** fix the game, not the gate. See the rule in [SKILL.md](../SKILL.md).
 - **PocketCart and Mesen disagree:** PocketCart decides whether the game ships, but a Mesen failure usually means the game relies on something no real console promises. Find the cause before going on.
 - **Someone says "this looks like X":** stop and follow the too-close steps in [ORIGINALITY.md](ORIGINALITY.md).
 - **The template has a bug:** fix it in `template/nes-nrom/`, prove the placeholder still passes, then copy the fix into the game.

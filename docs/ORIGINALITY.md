@@ -1,6 +1,6 @@
 # Originality rules
 
-Every game made with this agent is new work. These rules are how that stays true.
+Every game made with this skill is new work. These rules are how that stays true.
 
 ## Mechanics are free, expression is not
 

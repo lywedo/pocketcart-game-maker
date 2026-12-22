@@ -151,7 +151,7 @@ function judgeRom(report, expect) {
   add("opens", opens, report.ok ? `PocketCart reads it as ${report.platform}` : `PocketCart refuses it: ${report.reason}`);
   if (!opens) return gates;
   const mapper = MAPPERS[report.mapper];
-  add("mapper", mapper !== undefined, mapper ? `mapper ${report.mapper} (${mapper.name})` : `mapper ${report.mapper} is not one this agent builds for`);
+  add("mapper", mapper !== undefined, mapper ? `mapper ${report.mapper} (${mapper.name})` : `mapper ${report.mapper} is not one this skill builds for`);
   if (mapper) add("size", report.size <= mapper.maxSize, `${report.size} bytes (limit ${mapper.maxSize})`);
   add("link", report.link, report.link ? "carries the PocketCart Link marker" : "the PocketCart Link marker is missing");
   const battery = expect?.battery ?? false;
