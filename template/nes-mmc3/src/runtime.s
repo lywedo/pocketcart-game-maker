@@ -18,7 +18,9 @@
 
 .import _main, copydata, initlib, popa, popax, incsp3
 .import __RAM_START__, __RAM_SIZE__, __STACKSIZE__
-.importzp sp
+.import __XDATA_LOAD__, __XDATA_RUN__, __XDATA_SIZE__
+.import pc_far_move
+.importzp sp, ptr1, ptr2, ptr3
 
 ; The C stack sits above the variables; the linker refuses a game whose variables would reach into it.
 STACK_TOP = __RAM_START__ + __RAM_SIZE__ + __STACKSIZE__
@@ -55,6 +57,11 @@ SEL_SLOT1  = 1                  ; the select register always rests here, so the 
 SEL_LOW    = 6
 HOME_LOW   = 4
 CHR_SLOTS  = 6
+
+WRAM_ON    = $80
+XRAM       = $6000              ; the cartridge's own memory, 8 KB
+XRAM_PAGES = $20
+XDATA_BANK = 3                  ; where cfg/mmc3.cfg loads XDATA
 
 SPLITS     = 10
 BAND_TABLE = SPLITS + 1         ; the band at the top of the screen, then one for each split
@@ -166,7 +173,8 @@ reset:
     bpl @banks
     inx
     stx MMC_MIRROR
-    stx MMC_WRAM
+    lda #WRAM_ON
+    sta MMC_WRAM
     stx PPU_CTRL
     stx PPU_MASK
     stx APU_STATUS
@@ -190,6 +198,7 @@ reset:
     sta _pc_oam,x
     inx
     bne @hide
+    jsr clear_xram
 @warm2:
     bit PPU_STATUS
     bpl @warm2
@@ -218,6 +227,7 @@ reset:
     lda #>STACK_TOP
     sta sp+1
     jsr copydata
+    jsr load_xdata
     jsr initlib
     jsr link_detect
     lda #%10001000              ; frame interrupt on, sprites from the second tile table
@@ -430,7 +440,42 @@ pc_far_map:
     cli
     rts
 
+; Empty, so that the linker knows this segment in a game that puts nothing there.
+.segment "XDATA"
+
 .segment "CODE"
+
+clear_xram:
+    lda #>XRAM
+    sta ptr1+1
+    lda #$00
+    sta ptr1
+    tay
+    ldx #XRAM_PAGES
+@byte:
+    sta (ptr1),y
+    iny
+    bne @byte
+    inc ptr1+1
+    dex
+    bne @byte
+    rts
+
+load_xdata:
+    lda #<__XDATA_LOAD__
+    sta ptr1
+    lda #>__XDATA_LOAD__
+    sta ptr1+1
+    lda #<__XDATA_RUN__
+    sta ptr2
+    lda #>__XDATA_RUN__
+    sta ptr2+1
+    lda #<__XDATA_SIZE__
+    sta ptr3
+    lda #>__XDATA_SIZE__
+    sta ptr3+1
+    lda #XDATA_BANK
+    jmp pc_far_move
 
 link_detect:
     lda #$00

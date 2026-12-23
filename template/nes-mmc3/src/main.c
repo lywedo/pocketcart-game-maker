@@ -8,15 +8,11 @@
 #define STARS      3
 #define TIME_LIMIT 1200
 #define STEP       2
-#define EV_STAR    0x10
 
 #define SWITCH_ENDLESS_TIME 0
 
 #define SPR_PLAYER 0x01
 #define SPR_STAR   0x02
-
-#define TONE_STAR  253
-#define TONE_WIN   126
 
 /* Clouds and hills begin on a seam: a row of tiles whose first line is empty, below one whose last line is.
    Water and ground change the tile bank, so they begin in the middle of a row that is the same in every column. */
@@ -43,12 +39,33 @@ static const unsigned char palette[32] = {
     0x0f, 0x00, 0x10, 0x30,
 };
 
+/* What happens at each star. It stays in a data bank; a star's note is copied to memory when it is needed. */
+struct note {
+    unsigned char event;
+    unsigned int tone;
+    char text[20];
+};
+
+#pragma rodata-name (push, "FAR1")
+static const struct note notes[STARS] = {
+    { 0x10, 253, "A GOOD START       " },
+    { 0x11, 253, "ONE MORE TO GO     " },
+    { 0x12, 126, "THAT IS ALL OF THEM" },
+};
+#pragma rodata-name (pop)
+
+#pragma rodata-name (push, "XDATA")
 static const unsigned char star_x[STARS] = { 64, 176, 120 };
 static const unsigned char star_y[STARS] = { 64, 96, 168 };
+#pragma rodata-name (pop)
+
+#pragma bss-name (push, "XBSS")
+static unsigned char taken[STARS];
+static struct note note;
+#pragma bss-name (pop)
 
 static unsigned char state;
 static unsigned char px, py;
-static unsigned char taken[STARS];
 static unsigned char score;
 static unsigned int time_left;
 static char digit[2];
@@ -154,12 +171,14 @@ static void play(void) {
         for (i = 0; i < STARS; ++i) {
             if (!taken[i] && touching(px, star_x[i]) && touching(py, star_y[i])) {
                 taken[i] = 1;
+                pc_far_copy(&note, &notes[score], sizeof(note), PC_FAR1);
                 ++score;
                 digit[0] = '0' + score;
                 pc_put(9, 3, digit);
-                pc_beep(score == STARS ? TONE_WIN : TONE_STAR, 4);
+                pc_put(3, 2, note.text);
+                pc_beep(note.tone, 4);
                 pc_haptic(HAPTIC_PICKUP);
-                pc_event(EV_STAR);
+                pc_event(note.event);
             }
         }
     }

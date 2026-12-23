@@ -15,7 +15,7 @@ const DEFAULT_URL = "https://game.lywedo.com/";
 const NODE_MAJOR = 22;
 // What each template builds to with the cc65 2.19 release. Update a line whenever that template's ROM changes.
 const RELEASE_ROMS = {
-  "nes-mmc3": "51d8554dcf0209d352710b8da859584922ffd997e67a228a06724eef11205122",
+  "nes-mmc3": "2632eb0c1961a9a8411d28d7d96ddaac5bd0d2494879d5bac9937d5ff9baefa3",
   "nes-nrom": "2ab12b13310061d376dc4ba7b03d6ddc44a6d85c5fad473f1ad68e774c169e7d",
 };
 const CC65_TOOLS = ["cc65", "ca65", "ld65"];

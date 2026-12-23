@@ -1,6 +1,6 @@
 # NES game template (MMC3)
 
-A starting point for an NES game written in C whose screen is cut into bands that scroll on their own and swap their own tiles. It builds a standard `.nes` file for mapper 4 (MMC3): 64 KB of program, 8 to 256 KB of tiles, no battery.
+A starting point for an NES game written in C whose screen is cut into bands that scroll on their own and swap their own tiles. It builds a standard `.nes` file for mapper 4 (MMC3): 64 KB of program, 8 to 256 KB of tiles, 8 KB of extra memory, no battery.
 
 It offers everything the plain template (`nes-nrom`) does, with the same names and meanings. This page covers what it adds, then how to build. Use the plain template for a game that needs none of it.
 
@@ -20,7 +20,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | Path | What |
 |---|---|
 | `src/runtime.s` | Start-up, the once-a-frame picture update, the splits, controller reading, the cheat switches, the sprite list, PocketCart Link detection |
-| `src/far.s` | Draws a packed screen from a data bank |
+| `src/far.s` | Draws a packed screen from a data bank, copies bytes from one to memory |
 | `src/pcart.h`, `src/pcart.c` | What game code calls |
 | `src/main.c` | The game |
 | `src/screens.s` | The placeholder's scene, packed, in data bank 0. Written by `tools/make-art.mjs` |
@@ -109,6 +109,41 @@ Both calls keep X and Y. They may run while the picture is on and splits are wor
 
 `pc_far_screen(data, PC_FAR0, 0x20)` draws a packed screen from a data bank, with the screen off. `0x24` draws on the second screen.
 
+`pc_far_copy(to, from, count, PC_FAR1)` copies bytes from a data bank to memory. It works with the picture on. From assembly, call `pc_far_move` with the bank in A, `ptr1` from, `ptr2` to and `ptr3` the count.
+
+## Memory
+
+| Where | Size | Segment | For |
+|---|---|---|---|
+| `$0000` | 256 bytes, shared with the runtime and cc65 | `ZEROPAGE` | What the busiest code uses |
+| `$0400` | 768 bytes | `BSS`, `DATA` | Variables, as cc65 places them |
+| `$6000` | 8 KB, in the cartridge | `XBSS` | More variables: maps, buffers, copies of far data |
+| `$6000` | the same 8 KB | `XDATA` | Tables, copied there at start-up |
+
+Everything in `XBSS` is zero when the game starts. Give a variable no starting value there. A table in `XDATA` waits in data bank 3, shares that bank's 8 KB with `FAR3`, and is in memory before `main()`. It is used like any other table, so moving one there frees that many bytes of the 32 KB program.
+
+```c
+#pragma bss-name (push, "XBSS")
+static unsigned char map[960];
+#pragma bss-name (pop)
+
+#pragma rodata-name (push, "XDATA")
+static const unsigned char speeds[] = { 1, 2, 3, 5 };
+#pragma rodata-name (pop)
+
+#pragma rodata-name (push, "FAR1")
+static const unsigned char levels[4][960] = { ... };    /* read only through pc_far_copy() */
+#pragma rodata-name (pop)
+
+pc_far_copy(map, levels[n], sizeof(map), PC_FAR1);
+```
+
+Code can move too. Functions between `#pragma code-name (push, "XDATA")` and `#pragma code-name (pop)` are copied with the tables and run from `$6000` at full speed. Menus and other code that is seldom busy is a good choice when the 32 KB program is full.
+
+In assembly, write `.segment "XBSS"` with `.res`, or `.segment "XDATA"` with `.byte`. Text in quotes does not follow `rodata-name`; to move a text, store it in a `char` array.
+
+The memory at `$6000` costs nothing in an emulator. A real cartridge needs a board that has it.
+
 ## What it costs
 
 Measured in Mesen, in processor cycles; a frame has 29,780:
@@ -121,6 +156,7 @@ Measured in Mesen, in processor cycles; a frame has 29,780:
 | `pc_split()` from C | about 165, plus the call |
 | `pc_split_add` from assembly | about 80, plus the call |
 | The vertical blank work at its fullest: sprites, palette, 68 queued tiles, six slots | 2,154 |
+| `pc_far_copy()` | about 17 a byte |
 | `pc_far_screen()` for one screen of the placeholder | about 30,000, so one frame |
 
 ## Everything else

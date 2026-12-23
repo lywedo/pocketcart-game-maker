@@ -30,7 +30,7 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 
 ## MMC3 (`template/nes-mmc3`)
 
-The points above still hold, except the header, the program size and the number of tiles. That template's README explains how to use its bands and banks; this is what lies behind them. The numbers were measured on PocketCart and in Mesen, not on a console.
+The points above still hold, except the header, the program size, the memory (8 KB more) and the number of tiles. That template's README explains how to use its bands and banks; this is what lies behind them. The numbers were measured on PocketCart and in Mesen, not on a console.
 
 21. **Power on.** Only `$E000` to `$FFFF` is certain to be mapped. The reset code lives there and sets every bank register, the mirroring and the interrupt before anything else. PocketCart happens to map the other banks too, so a mistake here shows only elsewhere.
 22. **Tables.** Background tiles from `$0000`, sprite tiles from `$1000`, sprites 8 by 8. The board counts scanlines by watching the picture chip move from one table to the other; any other layout miscounts on a real board. Never change bits 3 to 5 of `pc_ppu_ctrl`.
@@ -42,6 +42,8 @@ The points above still hold, except the header, the program size and the number 
 28. **Bank numbers.** Slots 0 and 1 are 2 KB and take an even 1 KB bank number. A real board ignores the lowest bit; PocketCart does not.
 29. **Late frames.** The splits leave the scroll and the bank of the last band behind. Every vertical blank must set the top band again and arm the counter, even when the game's frame is not ready. The runtime does.
 30. **Vertical blank time.** The fullest case (sprites, palette, 68 queued tiles, six slots, the counter) takes 2,154 of about 2,273 cycles. There is no room for more work there.
+31. **Work RAM.** The 8 KB at `$6000` answers only after `$80` is written to `$A001`, and holds rubbish at power on. PocketCart leaves it on whatever you write there, so a mistake shows only elsewhere. The runtime switches it on and clears it, which makes start-up three frames longer. A real cartridge needs a board that has this memory.
+32. **Copies from a data bank.** `pc_far_copy` takes about 17 cycles a byte, so 1.5 KB fills most of a frame. With the picture on, copy a page of text; copy a level with the picture off.
 
 ## Before you say "done"
 

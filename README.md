@@ -21,7 +21,7 @@ Start with `nes-nrom`. It is simpler and costs less time each frame. Choose `nes
 | Template | Cartridge | What it gives |
 |---|---|---|
 | [template/nes-nrom/](template/nes-nrom/) | Mapper 0 (NROM) | 32 KB of program, 8 KB of graphics, one fixed screen layout |
-| [template/nes-mmc3/](template/nes-mmc3/) | Mapper 4 (MMC3) | 64 KB of program (32 KB of code, plus four data banks reached through the runtime), up to 256 KB of graphics in switchable 1 KB banks, a picture 512 pixels wide, and up to ten split lines a frame, so each band of the screen can have its own horizontal scroll and tile bank |
+| [template/nes-mmc3/](template/nes-mmc3/) | Mapper 4 (MMC3) | 64 KB of program (32 KB of code, plus four data banks reached through the runtime), 8 KB of extra memory, up to 256 KB of graphics in switchable 1 KB banks, a picture 512 pixels wide, and up to ten split lines a frame, so each band of the screen can have its own horizontal scroll and tile bank |
 
 Each split costs processor time in every frame; [the MMC3 template's README](template/nes-mmc3/README.md) has the numbers. Both templates build plain `.nes` files that also run on other emulators.
 

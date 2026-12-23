@@ -106,6 +106,12 @@ void __fastcall__ pc_split(unsigned char line, unsigned int x, unsigned char ban
 /* Screen off only. Draws a packed screen from a data bank: ppu_hi is 0x20 for the first screen, 0x24 for the second. */
 void __fastcall__ pc_far_screen(const unsigned char *data, unsigned char bank, unsigned char ppu_hi);
 
+/* Copies count bytes from a data bank to memory. Safe with the picture on; about 17 cycles a byte. */
+void __fastcall__ pc_far_copy(void *to, const void *from, unsigned int count, unsigned char bank);
+
+/* The cartridge's own memory, 8 KB at $6000, zero at the start. Variables go in the segment XBSS (bss-name), and
+   tables in XDATA (rodata-name or data-name): those wait in data bank 3 and are in memory before main(). */
+
 /* Below, x 32 to 63 is the second screen, to the right of the first; pc_fill fills both. */
 
 /* Screen off only: these write straight to the picture. */

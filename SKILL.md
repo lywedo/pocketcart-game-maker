@@ -29,7 +29,7 @@ Read these before you make a game:
 Pick one when you write the spec.
 
 - `nes-nrom` (mapper 0): 32 KB of program, 8 KB of graphics, one fixed screen layout. Start here; it is simpler and costs less time each frame.
-- `nes-mmc3` (mapper 4): 64 KB of program, up to 256 KB of graphics, a 512 pixel wide picture and up to ten splits a frame. Choose it when the game needs more than 8 KB of tiles, animated or layered backgrounds, split-screen scrolling, or more data than fits. Each split costs processor time; its README has the numbers.
+- `nes-mmc3` (mapper 4): 64 KB of program, 8 KB of extra memory, up to 256 KB of graphics, a 512 pixel wide picture and up to ten splits a frame. Choose it when the game needs more than 8 KB of tiles, animated or layered backgrounds, split-screen scrolling, or more data than fits. Each split costs processor time; its README has the numbers.
 
 ## Rules that do not bend
 
