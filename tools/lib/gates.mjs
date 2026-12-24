@@ -13,6 +13,8 @@ export const PAD = ["up", "down", "left", "right", "a", "b", "select", "start"];
 const NAME = /^[a-z0-9-]+$/;
 const CODE = /^[1-9]\d{0,2}$/;
 const LAST_CODE = 127;
+const SCREEN = { wide: 256, high: 240 };
+const MOST_WATCHED = 600;
 
 export class GatesError extends Error {}
 
@@ -101,7 +103,21 @@ export function checkSteps(name, steps) {
       if (!PAD.includes(b)) throw new GatesError(`run ${name}: unknown button ${b}`);
     }
     if (step.shot !== undefined && !NAME.test(step.shot)) throw new GatesError(`run ${name}: a shot name uses lower-case letters, digits and dashes`);
+    if (step.views !== undefined) checkViews(name, step.views, frames);
   }
+}
+
+function checkViews(name, views, frames) {
+  const { area, least } = views ?? {};
+  const whole = Array.isArray(area) && area.length === 4 && area.every((n) => Number.isInteger(n) && n >= 0);
+  const [x, y, wide, high] = whole ? area : [];
+  if (!whole || !wide || !high || x + wide > SCREEN.wide || y + high > SCREEN.high) {
+    throw new GatesError(`run ${name}: "views" needs "area", [left, top, width, height] in pixels inside the ${SCREEN.wide} by ${SCREEN.high} picture`);
+  }
+  if (!Number.isInteger(least) || least < 2 || least > frames) {
+    throw new GatesError(`run ${name}: "views" needs "least", how many different pictures its area must show: from 2 to the step's ${frames} frames`);
+  }
+  if (frames > MOST_WATCHED) throw new GatesError(`run ${name}: a step with "views" lasts at most ${MOST_WATCHED} frames, because every one is looked at`);
 }
 
 function xorshift(seed) {

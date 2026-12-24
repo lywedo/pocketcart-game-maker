@@ -10,6 +10,7 @@
 .exportzp _pc_frames, _pc_lag, _pc_link
 .exportzp _pc_ppu_ctrl, _pc_ppu_mask, _pc_scroll_x, _pc_scroll_y
 .exportzp _pc_pal_dirty, _pc_vbuf_len, _pc_oam_first
+.exportzp pc_oam_next = oam_next, pc_oam_left = oam_left
 .export _pc_oam, _pc_pal, _pc_vbuf, _pc_switch
 
 .import _main, copydata, initlib, popa, incsp3

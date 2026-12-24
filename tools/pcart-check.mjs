@@ -54,12 +54,16 @@ async function playOnPocketCart({ rom, options, steps, cheats }) {
     bench.close();
     return out;
   }
-  const countColours = async (png) => {
+  const pixelsOf = async (png, area) => {
     const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
     const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
     ctx.drawImage(bitmap, 0, 0);
-    const pixels = new Uint32Array(ctx.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer);
+    const [x, y, wide, high] = area ?? [0, 0, bitmap.width, bitmap.height];
+    return new Uint32Array(ctx.getImageData(x, y, wide, high).data.buffer);
+  };
+  const countColours = async (png) => {
+    const pixels = await pixelsOf(png);
     const seen = new Set();
     for (let i = 0; i < pixels.length && seen.size < 64; i++) seen.add(pixels[i]);
     return seen.size;
@@ -69,15 +73,18 @@ async function playOnPocketCart({ rom, options, steps, cheats }) {
       bench.hold(step.hold2, 2);
       bench.audio();
       let spritesPerLine = 0;
+      const looks = new Set();
       for (const [frames, held] of step.plan) {
         bench.hold(held, 1);
         for (let f = 0; f < frames; f++) {
           bench.run(1);
           const now = bench.sprites().maxPerLine;
           if (now > spritesPerLine) spritesPerLine = now;
+          if (step.watch) looks.add((await pixelsOf(await bench.png(), step.watch)).join());
         }
       }
       const record = { frame: bench.frame, hash: bench.hash(), swing: bench.audio().swing, spritesPerLine };
+      if (step.watch) record.looks = looks.size;
       if (step.shot) {
         record.png = await bench.png();
         record.colours = await countColours(record.png);
@@ -189,6 +196,10 @@ function judgeRun(run, cheats, base, again, fills, site) {
     if (step.sound === true) add("sound", got.swing >= SILENCE, `step ${i + 1} should make sound (level ${got.swing.toFixed(3)})`);
     if (step.sound === false) add("sound", got.swing < SILENCE, `step ${i + 1} should be silent (level ${got.swing.toFixed(3)})`);
     if (step.shot) add("picture", got.colours >= 2, `shot ${step.shot} shows ${got.colours} colours`);
+    if (step.views) {
+      const { area, least } = step.views;
+      add("views", got.looks >= least, `step ${i + 1} shows ${got.looks} different pictures in the area ${area.join(", ")} (at least ${least})`);
+    }
   });
 
   const same = fingerprint(again) === fingerprint(base);
@@ -252,8 +263,8 @@ async function main() {
         const cheats = cheatsFor.get(run.name);
         const cheatCodes = cheats.map((cheat) => cheat.code.join("\n"));
         const steps = run.steps.map((step) => ({ plan: holdPlan(step), hold2: step.hold2 ?? [], shot: Boolean(step.shot) }));
-        const play = (options) => page.evaluate(playOnPocketCart, { rom, options, steps, cheats: cheatCodes });
-        const base = await play({});
+        const play = (options, played = steps) => page.evaluate(playOnPocketCart, { rom, options, steps: played, cheats: cheatCodes });
+        const base = await play({}, steps.map((step, i) => ({ ...step, watch: run.steps[i].views?.area ?? null })));
         const again = await play({});
         const fills = [
           { label: "all zero", result: await play({ ramFill: 0 }) },

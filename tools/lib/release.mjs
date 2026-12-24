@@ -34,6 +34,7 @@ export const NEEDED = [
 ];
 // These run on the machine that builds the game, so a change to them is read by a person first.
 export const RUN_ON_BUILD = ["tools", "cfg"];
+const RUN_FROM_ART = "art/stacks.mjs";
 export const FACTS = ["size", "sha256", "crc32", "mapper", "battery"];
 const MAX_LIST_BYTES = 2 * 1024 * 1024;
 const CRC32 = /^[0-9A-F]{8}$/;
@@ -199,10 +200,10 @@ function filesUnder(root, sub = "") {
   });
 }
 
-/** Files in tools/ and cfg/ that differ from those of the game's own template, with the game's name put in. */
+/** Files in tools/ and cfg/ that differ from the game's template, its name put in, and the stacks script it adds. */
 export function changedBuildFiles(folder, id) {
   const template = templateFolder(templateOf(folder));
-  const out = [];
+  const out = existsSync(join(folder, RUN_FROM_ART)) ? [RUN_FROM_ART] : [];
   for (const dir of RUN_ON_BUILD) {
     const theirs = new Set(filesUnder(join(folder, dir)));
     const ours = new Set(filesUnder(join(template, dir)));

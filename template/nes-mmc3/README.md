@@ -9,8 +9,9 @@ The game in `src/main.c` is a placeholder: walk to three stars, press A on each.
 ## Build
 
 ```sh
-node tools/build.mjs          # build/pocketcart-template.nes
-node tools/build.mjs clean    # removes build/
+node tools/build.mjs                  # build/pocketcart-template.nes
+node tools/build.mjs clean            # removes build/
+node tools/build.mjs example stack    # examples/stack/build/stack.nes, in the template only
 ```
 
 Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) has both: put its `pcart` script in front of each command. The ROM's file name is `GAME` at the top of `tools/build.mjs`.
@@ -25,6 +26,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `src/main.c` | The game |
 | `src/screens.s` | The placeholder's scene, packed, in data bank 0. Written by `tools/make-art.mjs` |
 | `src/chr.s` | Pulls the tiles into the ROM |
+| `src/stack.s`, `src/stack.h` | Draws stacked objects, which look 3D. Only in the ROM when the game calls it |
 | `cfg/mmc3.cfg` | The memory map for the linker |
 | `assets/chr/*.png` | The tile sheets |
 | `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
@@ -33,7 +35,28 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
 | `tools/pack-screen.mjs` | Packs a screen for `pc_far_screen()`; its first lines describe the format |
 | `tools/make-art.mjs` | Redraws the template's own art; a real game brings its own |
+| `tools/stack-shapes.mjs`, `tools/stack-draw.mjs`, `tools/stack-bake.mjs` | Turn the slices in a game's `art/stacks.mjs` into tiles and sprite lists during the build |
+| `tools/stack-preview.mjs` | Draws every view of the stacked objects into `build/stacks/` |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
+| `examples/stack/` | A street with lanterns that turn, posts that lean and a town that turns behind them. A new game does not get it |
+
+## Objects that look 3D
+
+Describe an object as slices in `art/stacks.mjs` and the build draws it from every side, as sprites or as background tiles. A game without that file is not changed by it.
+
+```c
+#include "stack.h"
+#include "stacks.h"
+
+stk_x = 128;
+stk_y = 170;
+stk_attr = 0;
+stk_lean = 0;
+stk_view = STK_LANTERN_VIEW(angle);
+stk_draw(stk_lantern);
+```
+
+In pocketcart-game-maker, `docs/SPRITE-STACKING.md` has the shapes, the options, the costs and a whole example.
 
 ## Tile sheets and banks
 
@@ -156,6 +179,7 @@ Measured in Mesen, in processor cycles; a frame has 29,780:
 | `pc_split()` from C | about 165, plus the call |
 | `pc_split_add` from assembly | about 80, plus the call |
 | The vertical blank work at its fullest: sprites, palette, 68 queued tiles, six slots | 2,154 |
+| `stk_draw()` for a stacked object | 195, and 20 for each 8 lines of height, and 63 for each sprite; about 150 more when it leans |
 | `pc_far_copy()` | about 17 a byte |
 | `pc_far_screen()` for one screen of the placeholder | about 30,000, so one frame |
 

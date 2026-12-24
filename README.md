@@ -49,6 +49,8 @@ Start with `nes-nrom`. It is simpler and costs less time each frame. Choose `nes
 
 Each split costs processor time in every frame; [the MMC3 template's README](template/nes-mmc3/README.md) has the numbers. Both templates build plain `.nes` files that also run on other emulators.
 
+Both can also show objects that look 3D: lanterns that turn, posts that lean as you walk past and, in `nes-mmc3`, buildings that turn in the background. You draw an object as a pile of slices and the build makes its views. [docs/SPRITE-STACKING.md](docs/SPRITE-STACKING.md) explains it, and [template/nes-mmc3/examples/stack/](template/nes-mmc3/examples/stack/) is a small demo.
+
 ## PocketCart is required
 
 The game maker has no emulator of its own. `pcart-check` and the mod tools open PocketCart in a headless browser and drive the site's [test interface](docs/TEST-INTERFACE.md); without PocketCart there is no test result, and the workflow does not accept a game or a change without one. The ROM is handed to the page and runs inside the browser on your machine; the tools do not send it to a server.
@@ -114,7 +116,7 @@ Limits: NES only, and so far used on mapper 0 games; bank-switched games are sup
 | Tool | What it does |
 |---|---|
 | `tools/doctor.mjs` | Checks the container: Node.js, cc65 (by building and checking both templates), the browser, that Mesen plays a ROM and takes button presses, the mod tools' packages, that PocketCart answers, and whether it knows panel effects |
-| `tools/pcart-check.mjs <game>` | Runs `test/gates.json` on PocketCart: boots, scripted win and lose runs, a random-input soak, late frames, sprites per line, sound, repeatability, and that nothing depends on what RAM held at power on |
+| `tools/pcart-check.mjs <game>` | Runs `test/gates.json` on PocketCart: boots, scripted win and lose runs, a random-input soak, late frames, sprites per line, sound, objects that must turn, repeatability, and that nothing depends on what RAM held at power on |
 | `tools/pcart-portable.mjs <game>` | Second opinion: replays the same runs in Mesen to show the ROM also runs away from PocketCart and reads no memory it never wrote |
 | `tools/new-game.mjs <name>` | Copies a template (`nes-nrom` unless `--template` says otherwise) into the games repo under a new name, with its maker's name from `--author` |
 | `tools/make-cover.mjs <game> --shot <name>` | Makes a plain 960 by 512 cover from one of the game's own test screenshots |
@@ -123,10 +125,11 @@ Limits: NES only, and so far used on mapper 0 games; bank-switched games are sup
 | `tools/selftest-release.mjs` | Runs the release and cover tools on a throwaway games repo holding a template's placeholder game |
 | `tools/pcart-mod.mjs check <project>` | For a changed game: rebuilds it from the original, checks that both patches reproduce it, plays every run on the original and on the changed ROM on PocketCart, and tests what each change was expected to do |
 | `tools/selftest-mod.mjs` | Runs every mod command on the `nes-nrom` placeholder game, start to finish |
+| `tools/selftest-stack.mjs` | Builds stacked objects in both templates, checks in Mesen that every sprite lands where it should, and gives the build one bad object for each of its checks |
 
-`release-game` and `verify-games` tell which template a game came from by its `cfg/` folder, and compare its `tools/` and `cfg/` with that template.
+`release-game` and `verify-games` tell which template a game came from by its `cfg/` folder, and compare its `tools/` and `cfg/` with that template. `verify-games` also names a game's `art/stacks.mjs`, because the build runs it.
 
-Details are in [docs/GATES.md](docs/GATES.md), [docs/PACKAGE.md](docs/PACKAGE.md) and [docs/MODDING.md](docs/MODDING.md).
+Details are in [docs/GATES.md](docs/GATES.md), [docs/PACKAGE.md](docs/PACKAGE.md), [docs/SPRITE-STACKING.md](docs/SPRITE-STACKING.md) and [docs/MODDING.md](docs/MODDING.md).
 
 ## Licence
 

@@ -578,6 +578,9 @@ try {
     () => writeFileSync(plainLayout, readFileSync(join(game, "cfg", "nrom256.cfg"))),
     "cfg/nrom256.cfg",
   );
+  const stacks = join(banked, "art", "stacks.mjs");
+  mkdirSync(dirname(stacks));
+  reports("reports the stacks script a game adds", [stacks], () => writeFileSync(stacks, "export default {};\n"), "art/stacks.mjs");
   kept([layout], () => {
     rmSync(layout);
     step("reports a game whose cfg/ fits no template", VERIFY, [repo], {

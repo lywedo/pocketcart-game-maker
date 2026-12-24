@@ -23,6 +23,8 @@ The person only talks. At each of the four stops, ask one plain question and tak
 
 **3. Build.** Start with `./pcart node tools/new-game.mjs <name>`, adding `--template nes-mmc3` if the spec chose it, and `--author "<name>"` with `--github <user>` if you already know whose name goes on the game. Start with `nes-nrom` unless the game needs more than 8 KB of tiles, animated or layered backgrounds, split-screen scrolling, or more data than fits. Replace the placeholder game in `src/main.c`, keep `src/runtime.s`, `src/pcart.c` and `src/pcart.h` (in `nes-mmc3`, also `src/far.s`) unless the game truly needs a change there. Draw art as 128 pixel wide, four colour palette PNG files; `nes-mmc3` keeps its tile sheets in `assets/chr/`, by the rules in [its README](../template/nes-mmc3/README.md). Add each asset to `PROVENANCE.md` when you add the file, not at the end.
 
+When something should look 3D, such as a lantern that turns or a street that leans as you walk, bake it from slices as [SPRITE-STACKING.md](SPRITE-STACKING.md) shows. Settle it in the spec: how many views, how many sprites on a line, and whether it is a sprite or part of the background.
+
 Wire three extras while you write the game, because a release needs at least one cheat and players notice the other two:
 
 - **Haptic cues.** Call `pc_haptic()` at the moments the player should feel, such as a hit, a pickup or a win, with a standard cue from `pcart.h` or one of the game's own ([POCKETCART-LINK.md](POCKETCART-LINK.md)).

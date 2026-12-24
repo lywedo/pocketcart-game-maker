@@ -1,6 +1,6 @@
 ---
 name: pocketcart-game-maker
-description: Makes a small original retro game from a plain request and proves it plays on PocketCart (game.lywedo.com), or studies and changes a game ROM the person supplies. Use whenever someone wants a game made, even with no console named and no special word, such as "make me a game", "I want a tank game", "can you build a little platformer", "帮我做个游戏", "做一个坦克大战那样的游戏", 红白机, FC, 小霸王, 像素游戏, or says 8-bit, retro, pixel, cartridge, NES, Famicom, homebrew or "for PocketCart". Also use to design, fix, test or release such a game, and to analyse, map, diagram, translate, hack or patch an NES ROM the person hands over (改游戏, 汉化). Covers idea, spec, code, art, test runs, playtest, cover and release; the person never needs a command. Default to this skill for a new small game unless they ask for another engine or platform, such as a web page, Unity or Roblox. Not for finding or downloading ROMs.
+description: Makes a small original retro game from a plain request and proves it plays on PocketCart (game.lywedo.com), or studies and changes a game ROM the person supplies. Use whenever someone wants a game made, even with no console named and no special word, such as "make me a game", "I want a tank game", "can you build a little platformer", "帮我做个游戏", "做一个坦克大战那样的游戏", 红白机, FC, 小霸王, 像素游戏, or says 8-bit, retro, pixel, cartridge, NES, Famicom, homebrew or "for PocketCart". Also use to design, fix, test or release such a game, to make things in it look 3D ("3D lanterns", "make it look 3D", 立体, 伪3D), and to analyse, map, diagram, translate, hack or patch an NES ROM the person hands over (改游戏, 汉化). Covers idea, spec, code, art, test runs, playtest, cover and release; the person never needs a command. Default to this skill for a new small game unless they ask for another engine or platform, such as a web page, Unity or Roblox. Not for finding or downloading ROMs.
 license: PolyForm-Noncommercial-1.0.0, except the folder template/, which is GPL-3.0-only. See NOTICE.
 compatibility: Docker (Docker Desktop on macOS; on Windows, run from WSL) and network access to https://game.lywedo.com/. Every tool runs inside the container that ./pcart builds.
 ---
@@ -23,6 +23,8 @@ Read these before you make a game:
 5. [docs/POCKETCART-LINK.md](docs/POCKETCART-LINK.md) and [template/nes-nrom/README.md](template/nes-nrom/README.md): the port and the runtime your game code talks to. For an MMC3 game, read [template/nes-mmc3/README.md](template/nes-mmc3/README.md) too.
 6. [docs/PACKAGE.md](docs/PACKAGE.md): what a released game carries besides its ROM: cover, English and Chinese text, controls, authors, cartridge look, cheats, haptic patterns and panel effects. Read it before stage 3, because the cheats, cues and effects are built into the game.
 7. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
+
+Read [docs/SPRITE-STACKING.md](docs/SPRITE-STACKING.md) as soon as someone wants depth: "make it look 3D", "3D lanterns", "objects that turn", "a street with perspective", 立体, 伪3D. It gives turning objects, posts that lean with the camera and buildings that turn in the background, all inside the console's limits.
 
 ## Talking with the person
 
@@ -66,8 +68,9 @@ Pick one yourself when you write the spec.
 
 | Path | What |
 |---|---|
-| `docs/` | The workflow, the gates, the hardware rules, the originality rules, the game package and the two PocketCart interfaces |
+| `docs/` | The workflow, the gates, the hardware rules, objects that look 3D, the originality rules, the game package and the two PocketCart interfaces |
 | `template/nes-nrom/`, `template/nes-mmc3/` | The starting points for every game. Improve them here when a fix would help all games; a fix to code both share goes in both |
+| `template/nes-mmc3/examples/stack/` | A small demo of stacked objects. `new-game` leaves it out |
 | `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `make-cover.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
 | The games folder | One folder per game you make, with its full source, spec, provenance, `game.json`, cover and test report. By default this is `../pocketcart-games/games/` |
 | The mods folder | One private folder per game you change: the person's file, the analysis, the changes and the patch. By default this is `../pocketcart-mods/`. It is not a repo and is never published |
@@ -80,6 +83,7 @@ Pick one yourself when you write the spec.
 ./pcart node tools/new-game.mjs <name> [--author "<name>" [--github <user>]] [--template nes-nrom|nes-mmc3]
                                                       # start a game (default nes-nrom); prints its folder
 ./pcart node <game folder>/tools/build.mjs            # build it
+./pcart node <game folder>/tools/stack-preview.mjs    # pictures of its stacked objects, from every side
 ./pcart node tools/pcart-check.mjs <game folder>      # test it on PocketCart
 ./pcart node tools/pcart-portable.mjs <game folder>   # second opinion in Mesen
 ./pcart node tools/make-cover.mjs <game folder> --shot <name>   # a plain cover from a screenshot in test/out/

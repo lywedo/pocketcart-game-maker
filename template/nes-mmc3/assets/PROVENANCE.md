@@ -9,5 +9,9 @@
 | `assets/cover.png` | Cover, 960 by 512 | Script, by Claude (Anthropic), 2026-12-23 | `tools/make-art.mjs` draws the title from `tools/font8x8_basic.h`, the two sprites and a plain sky | Original; font as above |
 | `tools/font8x8_basic.h` | Font data | Daniel Hepper | Copied unchanged | Public domain, same source |
 | `src/`, `cfg/`, `tools/*.mjs`, `test/`, `game.json` | Code and text | Claude (Anthropic), directed by lywedo, 2026-12-22 and 2026-12-23 | Written as text | Original |
+| `src/stack.s`, `src/stack.h`, `tools/stack-*.mjs` | Code | Claude (Anthropic), directed by lywedo, 2026-12-25 | Written as text | Original. The idea of drawing a pile of slices was studied in ply2d by Daniel White (MIT licence), <https://github.com/danielwh2/ply2d>; no code or art was taken from it |
+| `examples/stack/art/` | Slices and scenery of the demo | Claude (Anthropic), 2026-12-25 | Drawn as text and formulas | Original; font as above |
+| `examples/stack/assets/chr/bg-demo.png`, `examples/stack/src/scene.s` | Tile sheet and packed scene | Script, by Claude (Anthropic), 2026-12-25 | Drawn in `examples/stack/art/make-scene.mjs` | Original; font as above |
+| `examples/stack/src/main.c`, `examples/stack/test/` | Code and text | Claude (Anthropic), directed by lywedo, 2026-12-25 | Written as text | Original |
 
 A game started from this template replaces the tile sheets, the scene, the cover and this table with its own.

@@ -43,6 +43,7 @@ For each run in `gates.json`:
 | `sprites` | No screen line ever carried more than 8 sprites (checked every frame). More than 8 means some vanish on a real console |
 | `sound` | A step marked `"sound": true` made sound; one marked `"sound": false` was silent |
 | `picture` | Every screenshot shows at least two colours (not a blank screen) |
+| `views` | A step marked with `views` showed at least that many different pictures in its area. It proves that something turns, blinks or moves |
 | `repeatable` | Playing the run a second time gives the same pictures, events, rumbles, haptic cues and panel effects |
 | `memory` | The run is the same whether the console's RAM starts as `$FF` in every byte (PocketCart's default), as all zeros or as random bytes, so the game reads nothing it did not set first |
 
@@ -96,6 +97,7 @@ For each run in `gates.json`:
 - A **step** plays `frames` frames (60 a second) while holding the listed buttons: `up`, `down`, `left`, `right`, `a`, `b`, `select`, `start`. `hold` is player 1, `hold2` is player 2. A step with no `hold` releases everything.
 - `"shot": "name"` saves a screenshot at the end of the step as `test/out/<run>-<name>.png`.
 - `"sound": true` or `false` checks the sound made during that step.
+- `"views": { "area": [16, 112, 40, 40], "least": 8 }` looks at that part of the picture (left, top, width, height in pixels) after every frame of the step, at most 600, and counts the different pictures. Pick an area that holds only the thing you are testing, while the camera stands still. [SPRITE-STACKING.md](SPRITE-STACKING.md) uses it for objects that turn.
 - A **mash step** presses random buttons: `{ "mash": 7200, "seed": 7, "every": 5 }` plays 7200 frames and picks a new random set of buttons every 5 frames. The same seed always gives the same presses. `"buttons": [...]` limits which buttons are used.
 - `expect.events` lists the Link event codes the run must report, as numbers (16 is `$10`). Late-frame events are counted by `speed` and are not part of this list.
 - `expect.haptics` counts haptic cues: each key is a cue code in decimal, in quotes, and its value is how many times the run must send it. `{}` means the run sends none. Leave the field out where the count does not matter, such as a soak run. The codes are in [POCKETCART-LINK.md](POCKETCART-LINK.md).
@@ -132,6 +134,7 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 - `effects` shows the same for panel effects. "This PocketCart is older than Link 3" is not a fault in the game: nothing was checked, so do not remove `expect.fx`. Wait for the site to be updated, or test against another PocketCart address its owner gives you.
 - `events` shows what was expected and what arrived, as hexadecimal codes. A missing event usually means the scripted presses did not reach the goal: look at the screenshots of the steps before it.
 - `speed` names the first late frame. Open the step that covers that frame and look for the heavy work: too many sprites built in C, a screen-sized loop while the picture is on.
+- `views` counting 1 means the area never changed: the angle stands still, the area is in the wrong place, or the tile bank is not swapped. A count between 1 and what you asked for usually means the step is too short for a full turn.
 - `memory` means a variable is read before it is set. Both templates clear all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
 - `repeatable` failing while `memory` passes means the game uses something that differs between runs. Nothing in either template does; look at what you added.
 

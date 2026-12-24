@@ -23,11 +23,14 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
 | `src/main.c` | The game |
 | `src/chr.s` | Pulls the two tile tables into the ROM |
+| `src/stack.s`, `src/stack.h` | Draws stacked objects, which look 3D. Only in the ROM when the game calls it |
 | `cfg/nrom256.cfg` | The memory map for the linker: program at `$8000` to `$FFFF` |
 | `assets/bg.png`, `assets/sprites.png` | Tile sheets: 128 pixels wide, palette PNG, colours 0 to 3. Background tiles, then sprite tiles |
 | `tools/build.mjs` | The build: tile sheets, C, assembly, then the link into one `.nes` file |
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
 | `tools/make-art.mjs` | Redraws the template's own two sheets and its cover (`node tools/make-art.mjs`); a real game brings its own art |
+| `tools/stack-shapes.mjs`, `tools/stack-draw.mjs`, `tools/stack-bake.mjs` | Turn the slices in a game's `art/stacks.mjs` into tiles and sprite lists during the build |
+| `tools/stack-preview.mjs` | Draws every view of the stacked objects into `build/stacks/` |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
 
 ## Writing a game
@@ -58,6 +61,10 @@ void main(void) {
 - Say what the player should feel with one line where it happens: `pc_haptic(HAPTIC_HURT)`. `pcart.h` lists the standard cues; `0x10` to `0x7F` are your own, and each of those needs a pattern under `haptics` in `game.json`.
 - For a flash, a shake or a glow around the screen, call `pc_fx(FX_SHAKE)` at the few moments that matter. `pcart.h` lists the standard effects; `0x10` to `0x7F` are your own, and each of those needs an entry under `effects` in `game.json`. The placeholder sends `FX_PARTY` on a win, `FX_SHAKE` on a loss and its own soft glow for each star.
 - `pc_link` is 0 away from PocketCart. `pc_event()`, `pc_haptic()`, `pc_fx()` and `pc_rumble()` already check it. New games use haptic cues, not rumble.
+
+### Objects that look 3D
+
+One or two small objects can turn and lean. Describe each as slices in `art/stacks.mjs`, say there which of the 256 sprite tiles are free, and draw it with `stk_draw()` from `stack.h`. A game without that file is not changed by it. In pocketcart-game-maker, `docs/SPRITE-STACKING.md` has a whole example.
 
 ### Cheats
 

@@ -1,0 +1,37 @@
+{
+  "interface": 1,
+  "rom": "build/stack.nes",
+  "expect": { "battery": false },
+  "runs": [
+    {
+      "name": "by-itself",
+      "steps": [
+        { "frames": 90, "shot": "start", "sound": false },
+        { "frames": 150, "shot": "towers-lean" },
+        { "frames": 160, "shot": "middle" },
+        { "frames": 800, "shot": "back-again" }
+      ],
+      "expect": { "events": [1], "rumbles": 0, "haptics": {}, "fx": {} }
+    },
+    {
+      "name": "views",
+      "steps": [
+        { "frames": 200 },
+        { "frames": 40, "hold": ["up"] },
+        { "frames": 64, "hold": ["up"], "views": { "area": [16, 112, 40, 40], "least": 8 }, "shot": "sign-turns" },
+        { "frames": 64, "hold": ["up"], "views": { "area": [168, 40, 40, 32], "least": 8 }, "shot": "lantern-turns" },
+        { "frames": 32, "hold": ["down"], "views": { "area": [116, 180, 28, 40], "least": 5 }, "shot": "robot-turns" },
+        { "frames": 250, "hold": ["right"], "views": { "area": [0, 40, 256, 60], "least": 16 }, "shot": "town-turns" }
+      ],
+      "expect": { "events": [1, 2], "rumbles": 0, "haptics": {}, "fx": {} }
+    },
+    {
+      "name": "soak",
+      "steps": [
+        { "frames": 60 },
+        { "mash": 3600, "seed": 11, "every": 40, "buttons": ["up", "down", "left", "right"] }
+      ],
+      "expect": { "rumbles": 0 }
+    }
+  ]
+}

@@ -2,3 +2,4 @@ node_modules/
 build/
 template/nes-nrom/test/out/
 template/nes-mmc3/test/out/
+template/nes-mmc3/examples/*/test/out/

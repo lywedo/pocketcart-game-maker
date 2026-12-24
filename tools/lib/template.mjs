@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SHELF = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "template");
-const LEFT_BEHIND = new Set(["build", "out"]);
+const LEFT_BEHIND = new Set(["build", "examples", "out"]);
 export const DEFAULT_TEMPLATE = "nes-nrom";
 export const PLACEHOLDER = "pocketcart-template";
 export const TEMPLATES = readdirSync(SHELF, { withFileTypes: true })
@@ -16,7 +16,7 @@ export const TEMPLATES = readdirSync(SHELF, { withFileTypes: true })
 
 export const templateFolder = (name) => join(SHELF, name);
 
-/** Copies a template without what its builds and tests wrote. */
+/** Copies a template without its examples and what its builds and tests wrote. */
 export function copyTemplate(name, target) {
   const from = templateFolder(name);
   cpSync(from, target, {
