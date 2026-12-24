@@ -5,7 +5,17 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { GatesError, readGates } from "./gates.mjs";
 import { RomError, readRom } from "./ines.mjs";
-import { COLOUR, NAME, SHA256, YEAR, packageProblems, proofProblems, textProblem } from "./package.mjs";
+import {
+  COLOUR,
+  NAME,
+  SHA256,
+  YEAR,
+  creditOf,
+  packageProblems,
+  proofProblems,
+  shellColourOf,
+  textProblem,
+} from "./package.mjs";
 import { hashes } from "./project.mjs";
 import { PLACEHOLDER, templateFolder, templateOf } from "./template.mjs";
 
@@ -35,15 +45,16 @@ export const isId = (id) => typeof id === "string" && id.length <= 40 && NAME.te
 export const releaseFile = (id) => `games/${id}/release/${id}.nes`;
 
 export function gameEntry(id, manifest, facts, pkg) {
+  const shellColor = shellColourOf(manifest);
   return {
     id,
     title: manifest.title.en,
     titleZh: manifest.title.zh,
-    author: manifest.author,
+    author: creditOf(manifest),
     ...(manifest.year === undefined ? {} : { year: manifest.year }),
     file: releaseFile(id),
     ...Object.fromEntries(FACTS.map((key) => [key, facts[key]])),
-    ...(manifest.shellColor === undefined ? {} : { shellColor: manifest.shellColor }),
+    ...(shellColor === undefined ? {} : { shellColor }),
     package: pkg,
   };
 }

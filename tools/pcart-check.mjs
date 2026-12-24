@@ -48,7 +48,7 @@ function parseArgs(argv) {
 // Runs inside the PocketCart page, so it can use nothing from this file.
 async function playOnPocketCart({ rom, options, steps, cheats }) {
   const bench = await window.pocketcartTest.open(rom, options);
-  const out = { link: bench.link, unread: [], steps: [], events: [], rumbles: [], haptics: [], crashed: null };
+  const out = { link: bench.link, unread: [], steps: [], events: [], rumbles: [], haptics: [], fx: null, crashed: null };
   if (cheats.length) out.unread = await bench.cheats(cheats);
   if (out.unread.length) {
     bench.close();
@@ -90,6 +90,7 @@ async function playOnPocketCart({ rom, options, steps, cheats }) {
   out.events = bench.events();
   out.rumbles = bench.rumbles();
   out.haptics = bench.haptics();
+  if (typeof bench.fx === "function") out.fx = bench.fx();
   bench.close();
   return out;
 }
@@ -110,9 +111,9 @@ function missingFromBench(page, rom) {
 const hex = (n) => n.toString(16).padStart(2, "0");
 const codes = (list) => (list.length ? list.map(hex).join(" ") : "none");
 
-function cueCounts(cues) {
+function codeCounts(sent) {
   const counts = {};
-  for (const { code } of cues) counts[code] = (counts[code] ?? 0) + 1;
+  for (const { code } of sent) counts[code] = (counts[code] ?? 0) + 1;
   return counts;
 }
 
@@ -127,10 +128,21 @@ function countsText(counts) {
 
 function fingerprint(result) {
   const pictures = result.steps.map((s) => [s.frame, s.hash]);
-  return JSON.stringify([result.crashed, pictures, result.events, result.rumbles, result.haptics]);
+  return JSON.stringify([result.crashed, pictures, result.events, result.rumbles, result.haptics, result.fx]);
 }
 
-function judgeRun(run, cheats, base, again, fills) {
+function effectsVerdict(expected, sent, site) {
+  if (!sent) {
+    const why = `this PocketCart is older than Link 3, so it cannot show or record panel effects (${site.url}, build ${site.build})`;
+    return { ok: false, detail: `${why}. Not checked: run this again once the site has Link 3` };
+  }
+  const counts = codeCounts(sent);
+  const got = countsText(counts);
+  const ok = sameCounts(counts, expected);
+  return { ok, detail: ok ? `panel effects ${got}` : `expected panel effects ${countsText(expected)}; got ${got}` };
+}
+
+function judgeRun(run, cheats, base, again, fills, site) {
   const gates = [];
   const add = (gate, ok, detail) => gates.push({ run: run.name, gate, ok, detail });
   const expect = run.expect ?? {};
@@ -157,10 +169,14 @@ function judgeRun(run, cheats, base, again, fills) {
     add("rumble", base.rumbles.length === expect.rumbles, `${base.rumbles.length} rumbles (expected ${expect.rumbles})`);
   }
   if (expect.haptics) {
-    const felt = cueCounts(base.haptics);
+    const felt = codeCounts(base.haptics);
     const ok = sameCounts(felt, expect.haptics);
     const got = countsText(felt);
     add("haptics", ok, ok ? `haptic cues ${got}` : `expected haptic cues ${countsText(expect.haptics)}; got ${got}`);
+  }
+  if (expect.fx) {
+    const { ok, detail } = effectsVerdict(expect.fx, base.fx, site);
+    add("effects", ok, detail);
   }
 
   const limit = expect.spritesPerLine ?? SPRITES_PER_LINE;
@@ -176,7 +192,7 @@ function judgeRun(run, cheats, base, again, fills) {
   });
 
   const same = fingerprint(again) === fingerprint(base);
-  add("repeatable", same, "a second identical run gives the same pictures, events and cues");
+  add("repeatable", same, "a second identical run gives the same pictures, events, cues and effects");
   const differing = fills.filter((f) => fingerprint(f.result) !== fingerprint(base)).map((f) => f.label);
   const memory = differing.length ? `the run changes when RAM starts as ${differing.join(", ")}` : "the run does not depend on what RAM held at power on";
   add("memory", differing.length === 0, memory);
@@ -243,7 +259,7 @@ async function main() {
           { label: "all zero", result: await play({ ramFill: 0 }) },
           { label: "random", result: await play({ ramFill: "random", seed: RANDOM_RAM_SEED }) },
         ];
-        results.push(...judgeRun(run, cheats, base, again, fills));
+        results.push(...judgeRun(run, cheats, base, again, fills, site));
         const shots = [];
         base.steps.forEach((step, i) => {
           const name = run.steps[i].shot;
@@ -260,6 +276,7 @@ async function main() {
           events: base.events,
           rumbles: base.rumbles,
           haptics: base.haptics,
+          ...(base.fx ? { fx: base.fx } : {}),
           shots,
         });
       }

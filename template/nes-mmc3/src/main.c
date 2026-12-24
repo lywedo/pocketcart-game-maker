@@ -8,6 +8,7 @@
 #define STARS      3
 #define TIME_LIMIT 1200
 #define STEP       2
+#define FX_STAR    0x10
 
 #define SWITCH_ENDLESS_TIME 0
 
@@ -146,6 +147,7 @@ static void show_over(unsigned char won) {
     if (won) {
         pc_haptic(HAPTIC_WIN);
     }
+    pc_fx(won ? FX_PARTY : FX_SHAKE);
     state = OVER;
 }
 
@@ -178,6 +180,7 @@ static void play(void) {
                 pc_put(3, 2, note.text);
                 pc_beep(note.tone, 4);
                 pc_haptic(HAPTIC_PICKUP);
+                pc_fx(FX_STAR);
                 pc_event(note.event);
             }
         }

@@ -1,40 +1,210 @@
 #!/bin/sh
 # Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
-# Runs a command in the PocketCart Game Maker container, for example: ./pcart node tools/doctor.mjs
+# Runs a command in the PocketCart Game Maker container, for example: ./pcart node tools/new-game.mjs star-walk
 set -eu
 
 here=$(cd -P "$(dirname "$0")" && pwd -P)
 shared=$(dirname "$here")
 cwd=$(pwd -P)
 
-if [ $# -eq 0 ]; then
-  echo "usage: pcart <command> [arguments]   for example: pcart node tools/doctor.mjs" >&2
+say() {
+  printf 'pcart: %s\n' "$1" >&2
+  shift
+  for line in "$@"; do printf '       %s\n' "$line" >&2; done
+}
+
+stop() {
+  say "$@"
   exit 2
-fi
-case "$cwd/" in
-  "$shared"/*) inside="/work${cwd#"$shared"}" ;;
-  *)
-    echo "pcart: run this from inside $shared; that folder is all the container can see" >&2
-    exit 2
-    ;;
+}
+
+usage() {
+  cat <<'END'
+usage: ./pcart <command>
+
+  setup            get everything ready, then check it. Start here; safe to run again
+  doctor           check that this machine can build a game and test it on PocketCart
+  docker           check only that Docker is ready
+  version          show the versions in use
+  help             show this page
+  <anything else>  run it in the container, for example: ./pcart node tools/new-game.mjs star-walk
+
+The tools run in a Docker container that is built on first use. Nothing else is installed.
+
+  POCKETCART_URL   test against another PocketCart address
+  PCART_IMAGE      use this ready-made container image instead of building one
+END
+}
+
+system=$(uname -s)
+case "$system" in
+  Darwin) host=mac ;;
+  Linux) if grep -qi microsoft /proc/version 2>/dev/null; then host=wsl; else host=linux; fi ;;
+  MINGW* | MSYS* | CYGWIN*) host=windows ;;
+  *) host=other ;;
 esac
-if ! command -v docker >/dev/null 2>&1; then
-  echo "pcart: Docker is not installed. Get it from https://docs.docker.com/get-docker/" >&2
+
+docker_missing() {
+  case "$host" in
+    mac) stop "Docker is not installed." \
+      "Install Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/" \
+      "Open it once, wait until it says it is running, then run this again." ;;
+    wsl) stop "Docker is not installed, or not switched on for this WSL system." \
+      "Install Docker Desktop on Windows: https://docs.docker.com/desktop/setup/install/windows-install/" \
+      "If you have it, open its Settings, Resources, WSL integration, and switch this system on. Then run this again." ;;
+    *) stop "Docker is not installed." \
+      "Install Docker Engine: https://docs.docker.com/engine/install/" \
+      "Then run this again." ;;
+  esac
+}
+
+docker_stopped() {
+  case "$host" in
+    mac) stop "Docker is installed but not running." \
+      "Open Docker Desktop, wait until it says it is running, then run this again." "(Docker said: $1)" ;;
+    wsl) stop "Docker is installed but not running." \
+      "Open Docker Desktop on Windows and wait until it says it is running, then run this again." \
+      "If you installed Docker inside WSL instead: sudo service docker start" "(Docker said: $1)" ;;
+    *) stop "Docker is installed but not running." \
+      "Start it, then run this again: sudo systemctl start docker" "(Docker said: $1)" ;;
+  esac
+}
+
+docker_forbidden() {
+  case "$host" in
+    mac) stop "Docker is running, but you have no permission to use it." \
+      "Quit Docker Desktop, open it again from your own account, then run this again." "(Docker said: $1)" ;;
+    wsl) again="Then, in Windows PowerShell, run: wsl --shutdown   and open this terminal again." ;;
+    *) again="Then log out of this computer, log in again, and run this again." ;;
+  esac
+  stop "Docker is running, but your user has no permission to use it." \
+    "Run this once: sudo usermod -aG docker \"\$USER\"" "$again" "(Docker said: $1)"
+}
+
+need_docker() {
+  if [ "$host" = windows ]; then
+    stop "On Windows, run this inside WSL, not in this terminal." \
+      "Set WSL up first: https://learn.microsoft.com/windows/wsl/install"
+  fi
+  command -v docker >/dev/null 2>&1 || docker_missing
+  if docker_says=$(docker version --format '{{.Server.Version}}' 2>&1); then return 0; fi
+  reason=$(printf '%s\n' "$docker_says" | grep -v '^[[:space:]]*$' | tail -n 1)
+  case "$docker_says" in
+    *"could not be found in this WSL"*) docker_missing ;;
+    *[Pp]"ermission denied"*) docker_forbidden "$reason" ;;
+    *) docker_stopped "$reason" ;;
+  esac
+}
+
+spent() {
+  if [ "$1" -lt 60 ]; then echo "$1 s"; else echo "$(($1 / 60)) min $(($1 % 60)) s"; fi
+}
+
+build_failed() {
+  say "getting the tools ready failed. The last lines were:"
+  grep -v '^[[:space:]]*$' "$log" | tail -n 12 | sed 's/^/  | /' >&2
+  if grep -Eiq 'no space left on device' "$log"; then
+    say "The disk is full. Free about 3 GB, then run the same command again."
+  elif grep -Eiq 'could not resolve|temporary failure|no such host|network is unreachable|i/o timeout|timed? ?out|TLS handshake|connection (refused|reset)|failed to fetch|unable to connect|EAI_AGAIN|ENOTFOUND|ECONNRESET|ETIMEDOUT|dial tcp|toomanyrequests|curl: \((5|6|7|28|35|52|55|56)\)' "$log"; then
+    say "This looks like a network problem. Check the internet connection, VPN and proxy, then run the same command again."
+  else
+    say "This does not look like a network problem. Run the same command again; if it stops at the same place," \
+      "report it with the log at https://github.com/lywedo/pocketcart-game-maker/issues"
+  fi
+  say "The finished steps are kept, so the next run continues where this one stopped. The whole log: $log"
   exit 2
-fi
+}
+
+build() {
+  log=$(mktemp "${TMPDIR:-/tmp}/pcart-build.XXXXXX")
+  say "getting the tools ready. This happens once." \
+    "It downloads about 380 MB and takes 1.6 GB of disk: 2 to 4 minutes on a fast connection, longer on a slow one."
+  BUILDKIT_PROGRESS=plain docker build --tag "$image" "$here" >"$log" 2>&1 &
+  job=$!
+  trap 'kill "$job" 2>/dev/null || true; rm -f "$log"; say "stopped. Run the same command to continue."; exit 130' INT TERM HUP
+  seconds=0
+  while kill -0 "$job" 2>/dev/null; do
+    sleep 1
+    seconds=$((seconds + 1))
+    if [ $((seconds % 15)) -eq 0 ]; then say "still working ($(spent "$seconds") so far)"; fi
+  done
+  wait "$job" || build_failed
+  trap - INT TERM HUP
+  rm -f "$log"
+  say "the tools are ready ($(spent "$seconds"))."
+  docker image ls pocketcart-game-maker --format '{{.Repository}}:{{.Tag}}' | while read -r old; do
+    case "$old" in
+      "$image") ;;
+      pocketcart-game-maker:local-*) docker image rm "$old" >/dev/null 2>&1 || true ;;
+    esac
+  done
+}
+
+fetch() {
+  say "getting the ready-made image $image, named in PCART_IMAGE."
+  docker pull "$image" >&2 || stop "the image $image could not be fetched." \
+    "Check the name in PCART_IMAGE and the internet connection, or unset PCART_IMAGE to build the image here."
+}
+
+have_image() {
+  docker image inspect "$image" >/dev/null 2>&1
+}
+
+ready() {
+  if have_image; then return 0; fi
+  need_docker
+  if [ -n "${PCART_IMAGE:-}" ]; then fetch; else build; fi
+}
+
+version() {
+  number=$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' "$here/package.json" | head -n 1)
+  commit=$(git -C "$here" rev-parse --short HEAD 2>/dev/null || true)
+  echo "PocketCart Game Maker $number${commit:+ (commit $commit)}"
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker: not installed"
+  elif server=$(docker version --format '{{.Server.Version}}' 2>/dev/null); then
+    echo "Docker: $server"
+    if have_image; then echo "Tools: ready, in the image $image"; else echo "Tools: not built yet; run ./pcart setup"; fi
+  else
+    echo "Docker: installed, but it does not answer; run ./pcart docker to see why"
+  fi
+}
 
 sum=$(cat "$here/Dockerfile" "$here/package.json" "$here/package-lock.json" | cksum | cut -d ' ' -f 1)
-image="pocketcart-game-maker:local-$sum"
-if ! docker image inspect "$image" >/dev/null 2>&1; then
-  echo "pcart: building the container image $image (first run only; a few minutes)" >&2
-  docker build --tag "$image" "$here" >&2
-  docker image ls pocketcart-game-maker --format '{{.Repository}}:{{.Tag}}' | while read -r old; do
-    [ "$old" = "$image" ] || docker image rm "$old" >/dev/null 2>&1 || true
-  done
+image=${PCART_IMAGE:-"pocketcart-game-maker:local-$sum"}
+
+if [ $# -eq 0 ]; then
+  usage >&2
+  exit 2
 fi
+case "$1" in
+  help | -h | --help)
+    usage
+    exit 0
+    ;;
+  version | --version)
+    version
+    exit 0
+    ;;
+  docker)
+    need_docker
+    echo "Docker is ready (version $docker_says)."
+    exit 0
+    ;;
+  setup | doctor)
+    shift
+    cwd=$here
+    set -- node tools/doctor.mjs "$@"
+    ;;
+esac
+case "$cwd/" in
+  "$shared"/*) inside="/work${cwd#"$shared"}" ;;
+  *) stop "run this from inside $shared; that folder is all the container can see." "For example: cd $here" ;;
+esac
+ready
 
 # On Linux, host networking lets the container reach a PocketCart preview on this machine's localhost.
-if [ "$(uname -s)" = Linux ]; then
+if [ "$system" = Linux ]; then
   set -- --network host "$image" "$@"
 else
   set -- "$image" "$@"

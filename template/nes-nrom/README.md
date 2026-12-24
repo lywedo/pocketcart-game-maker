@@ -19,7 +19,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 |---|---|
 | `src/runtime.s` | Start-up, the once-a-frame picture update, controller reading, the cheat switches, the sprite list, PocketCart Link detection |
 | `src/pcart.h`, `src/pcart.c` | What game code calls: screen, text, sprites, sound, Link |
-| `game.json` | The game's package: title, text in English and Chinese, controls, cheats, haptic patterns |
+| `game.json` | The game's package: title, text in English and Chinese, authors, cartridge look, controls, cheats, haptic patterns, panel effects |
 | `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
 | `src/main.c` | The game |
 | `src/chr.s` | Pulls the two tile tables into the ROM |
@@ -56,7 +56,8 @@ void main(void) {
 - With the screen on, change tiles with `pc_put()` or `pc_tiles()` only. With it off, use `pc_fill()` and `pc_text()`.
 - Report `EV_TITLE`, `EV_START`, `EV_WIN` and `EV_LOSE` with `pc_event()`; use `0x10` to `0xEF` for your own events.
 - Say what the player should feel with one line where it happens: `pc_haptic(HAPTIC_HURT)`. `pcart.h` lists the standard cues; `0x10` to `0x7F` are your own, and each of those needs a pattern under `haptics` in `game.json`.
-- `pc_link` is 0 away from PocketCart. `pc_event()`, `pc_haptic()` and `pc_rumble()` already check it. New games use haptic cues, not rumble.
+- For a flash, a shake or a glow around the screen, call `pc_fx(FX_SHAKE)` at the few moments that matter. `pcart.h` lists the standard effects; `0x10` to `0x7F` are your own, and each of those needs an entry under `effects` in `game.json`. The placeholder sends `FX_PARTY` on a win, `FX_SHAKE` on a loss and its own soft glow for each star.
+- `pc_link` is 0 away from PocketCart. `pc_event()`, `pc_haptic()`, `pc_fx()` and `pc_rumble()` already check it. New games use haptic cues, not rumble.
 
 ### Cheats
 

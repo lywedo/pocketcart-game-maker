@@ -66,6 +66,7 @@ interface BenchOptions {
 | `events()` | Link events since the last call: `{ frame, code }` |
 | `rumbles()` | Link rumble requests since the last call: `{ frame, frames }` |
 | `haptics()` | Link haptic cues since the last call: `{ frame, code }` |
+| `fx()` | Link panel effects since the last call: `{ frame, code }`. Only on a site with Link 3 |
 | `cheats(codes)` | Switches on the cheats in `codes`, an array with one string per cheat and `\n` between a cheat's lines. They go through the site's own cheat engine, the one that runs codes a player types. Returns the strings it could not read; an empty array means all are on |
 | `audio()` | Sound since the last call: `{ samples, swing, rms }`. `swing` is the distance between the loudest and quietest sample; under 0.01 is silence. The first 8 frames after power on or `load` are left out |
 | `save()` / `load(state)` | A full save state and its return |
@@ -73,7 +74,7 @@ interface BenchOptions {
 
 `hash()` and the pictures depend only on the ROM, the RAM fill, the cheats and the buttons held on each frame, so two runs with the same inputs match exactly.
 
-`haptics()` and `cheats()` came later than the rest without changing the version number, because they change no older member. Before using one, check that the bench has it: `typeof bench.haptics === "function"`.
+`haptics()`, `cheats()` and `fx()` came later than the rest without changing the version number, because they change no older member. Before using one, check that the bench has it: `typeof bench.fx === "function"`. `pcart-check` needs the first two for every game, and `fx()` only for a run with `expect.fx`.
 
 ## Using it from a tool
 

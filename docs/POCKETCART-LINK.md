@@ -1,10 +1,10 @@
-# PocketCart Link, version 2
+# PocketCart Link, version 3
 
 PocketCart Link is a four-byte port that a game can use to talk to the emulator it is running on. Only [PocketCart](https://game.lywedo.com/) answers it. On any other emulator, and on a real console, the port is simply not there: reads return nothing useful, writes go nowhere, and the game carries on.
 
 That is the whole idea: one ROM that runs everywhere, with extras where PocketCart is the host.
 
-Version 2 adds **haptic cues**: the game names what just happened (a light hit, a knockout) and the host turns it into a vibration pattern. Games built for version 1 run unchanged.
+Version 2 added **haptic cues**: the game names what just happened (a light hit, a knockout) and the host turns it into a vibration pattern. Version 3 adds **panel effects**: the area around the game's picture can flash, shake, glow or change colour. Games built for an earlier version run unchanged.
 
 ## Switching it on
 
@@ -13,7 +13,7 @@ PocketCart fits the port only when both are true:
 1. The ROM is mapper 0 (NROM) or mapper 4 (MMC3).
 2. The ROM contains the twelve ASCII bytes `PCART-LINK-1` somewhere after its 16-byte header.
 
-Each template's `runtime.s` holds that marker. A ROM without it is never given a port, so old games behave exactly as before. The marker is the same for versions 1 and 2, because version 2 only gives a meaning to a write that version 1 told games never to make.
+Each template's `runtime.s` holds that marker. A ROM without it is never given a port, so old games behave exactly as before. The marker is the same for every version, because each new version only gives a meaning to a write that games were told never to make.
 
 ## The registers
 
@@ -23,8 +23,8 @@ The port lives at `$4100` to `$4103`, in the address range the console leaves to
 |---|---|---|
 | `$4100` | `$50` (the letter P) | An **event** code, from the game to the host |
 | `$4101` | `$43` (the letter C) | **Rumble**: shake the device for this many frames |
-| `$4102` | Link version: `$02` | A **haptic cue** code (version 2) |
-| `$4103` | What the host can do: bit 0 events, bit 1 rumble, bit 2 haptic cues. Version 2 reads `$07` | Reserved; do not write |
+| `$4102` | Link version: `$03` | A **haptic cue** code (version 2 and up) |
+| `$4103` | What the host can do: bit 0 events, bit 1 rumble, bit 2 haptic cues, bit 3 panel effects. Version 3 reads `$0F` | A **panel effect** code (version 3 and up) |
 
 The read values are constant, so they never change what a game does from one run to the next. Save states, rewind and replays are not affected by the port.
 
@@ -32,7 +32,7 @@ The read values are constant, so they never change what a game does from one run
 
 Read `$4100` and `$4101` once at start-up. If they are `$50` and `$43`, Link is present and `$4102` holds its version. Anything else means no Link. Where there is no port, a read of `$41xx` returns whatever was last on the bus, which is `$41`; checking both bytes makes a false match impossible in practice.
 
-Both templates do this for you and store the version in `pc_link` (0 when absent). Use `pc_event()`, `pc_haptic()` and `pc_rumble()` from `pcart.h`; all three do nothing when the host cannot take them.
+Both templates do this for you and store the version in `pc_link` (0 when absent). Use `pc_event()`, `pc_haptic()`, `pc_fx()` and `pc_rumble()` from `pcart.h`; all four do nothing when the host cannot take them.
 
 ## Events
 
@@ -81,6 +81,38 @@ PocketCart vibrates only on devices and browsers that can, and only while the pl
 
 Test tools record every cue with the frame it arrived on; `pcart-check` compares the counts with `expect.haptics`.
 
+## Panel effects
+
+An effect is one byte written to `$4103`. It plays on what surrounds the picture: the backdrop, the screen's frame, the small light on the panel. It never draws over the game's picture.
+
+| Code | Name in `pcart.h` | What it does by default |
+|---|---|---|
+| `$01` | `FX_FLASH` | A short white flash |
+| `$02` | `FX_SHAKE` | A small shake of the screen's frame |
+| `$03` | `FX_QUAKE` | A big, longer shake |
+| `$04` | `FX_DANGER` | A red glow that swells and fades |
+| `$05` | `FX_POWER` | A golden glow that swells and fades |
+| `$06` | `FX_PARTY` | Confetti in mixed colours |
+| `$07` | `FX_DIM` | Darkens the surround until `FX_CLEAR` |
+| `$08` | `FX_CLEAR` | Ends a tint, a dim and anything still playing |
+| `$09` to `$0F` | | Reserved; the host ignores them |
+| `$10` to `$7F` | | The game's own effects |
+| `$00`, `$80` to `$FF` | | Reserved; the host ignores them |
+
+The host picks the effect the way it picks a vibration pattern: the package's entry for the code if there is one (see [PACKAGE.md](PACKAGE.md), `effects`), else the standard effect, else nothing. So a game's own effect needs an entry in its package.
+
+What the player sees also depends on the host:
+
+- The player can switch "Game effects" off, in the settings or the pause menu.
+- At most three flashes and glows together start in any one second; the rest are dropped. So a burst of flashes can swallow a danger glow sent right after it. Confetti has the same limit of its own.
+- In one frame only the last effect of each kind starts, and a tint or a dim changes at most about three times a second.
+- When the device asks for reduced motion, shakes and confetti do nothing, and flashes and glows become a soft fade.
+- Rewinding sends no effects. Loading a state, a reset and leaving the game clear everything, a tint and a dim included.
+
+So treat effects as a garnish too, and never let one be the only sign of something the player must know. Keep them for the few moments that matter; an effect on every hit soon means nothing.
+
+Test tools record every effect with the frame it arrived on; `pcart-check` compares the counts with `expect.fx`.
+
 ## Rumble
 
 Writing 1 to 60 to `$4101` asks the host to vibrate the device for that many frames (60 frames is one second; larger values are cut to 60). It follows the same "Game vibration" switch. New games should send haptic cues instead; rumble stays so that version 1 games keep working.
@@ -89,9 +121,9 @@ Writing 1 to 60 to `$4101` asks the host to vibrate the device for that many fra
 
 - Never make play depend on Link. No level, ending, item or score may need it.
 - Say on the title screen or in the game's README which extras need PocketCart.
-- Write a cue to `$4102` only when the version read from it is 2 or more. `pc_haptic()` checks this for you.
-- Do not write to `$4103`, and do not read meaning into values this page does not list. Later versions will add features through the bits of `$4103`.
+- Write a cue to `$4102` only when the version read from it is 2 or more, and an effect to `$4103` only when it is 3 or more. `pc_haptic()` and `pc_fx()` check this for you.
+- Do not read meaning into values this page does not list. Later versions will add features through the free bits of `$4103`.
 
 ## Other consoles
 
-Link is NES only today. The cue codes and the package's pattern table do not depend on the console, so a GBA port would only need its own way to carry the byte.
+Link is NES only today. The codes and the package's tables do not depend on the console, so a GBA port would only need its own way to carry the byte.

@@ -36,6 +36,16 @@
 #define HAPTIC_HURT   7
 #define HAPTIC_WIN    8
 
+/* Panel effects, around the screen on PocketCart. 0x10 to 0x7F are the game's own; each needs an entry in game.json. */
+#define FX_FLASH  1
+#define FX_SHAKE  2
+#define FX_QUAKE  3
+#define FX_DANGER 4
+#define FX_POWER  5
+#define FX_PARTY  6
+#define FX_DIM    7
+#define FX_CLEAR  8
+
 #define PC_VBUF_SIZE 72
 #define PC_SWITCHES  8
 
@@ -99,6 +109,7 @@ void __fastcall__ pc_beep(unsigned int period, unsigned char length);
 /* PocketCart Link. All do nothing when the host cannot take them. New games send haptics, not rumble. */
 void __fastcall__ pc_event(unsigned char code);
 void __fastcall__ pc_haptic(unsigned char cue);
+void __fastcall__ pc_fx(unsigned char code);
 void __fastcall__ pc_rumble(unsigned char frames);
 
 #endif

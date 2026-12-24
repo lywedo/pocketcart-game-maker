@@ -55,6 +55,16 @@ const RUNS = [
   { name: "win", haptics: [{ frame: 90, code: 6 }], cheats: [] },
   { name: "endless", haptics: [], cheats: [{ id: "endless-time", code: CHEAT_CODE }] },
 ];
+const FX_RUNS = RUNS.map((run) => ({ ...run, fx: [{ frame: 90, code: 16 }] }));
+const { author: _author, shellColor: _shellColor, ...PLAIN } = MANIFEST;
+const FULL_MANIFEST = {
+  ...PLAIN,
+  title: { en: "Banked Game", zh: "分页游戏" },
+  shell: { board: "purple", material: "frosted", color: "#D9432B" },
+  authors: [{ github: "mei-lin", name: "Mei Lin" }, { name: "Bo" }],
+  capabilities: ["haptics", "effects"],
+  effects: { 17: { color: "#3B1E6E", kind: "tint" }, 16: { strength: 1, ms: 600, color: "#FF8A00", kind: "pulse" } },
+};
 
 let failures = 0;
 let count = 0;
@@ -107,6 +117,11 @@ try {
   mkdirSync(join(repo, "games"), { recursive: true });
   const made = node(NEW_GAME, ID, "--to", join(repo, "games"));
   if (made.status !== 0) throw new Error(`new-game failed:\n${made.text}`);
+  console.log("new-game");
+  step("says the author is still a placeholder", NEW_GAME, ["nameless", "--to", join(repo, "games")], {
+    says: ['the placeholder "your-name"', "Ask whose name goes on the game"],
+  });
+  rmSync(join(repo, "games", "nameless"), { recursive: true });
 
   const built = (folder = game) => {
     const done = node(join(folder, "tools", "build.mjs"));
@@ -226,17 +241,93 @@ try {
   ]);
   refusesText("refuses a key PACKAGE.md does not list", (m) => (m.homepage = "x"), ["does not list: homepage"]);
   refusesText(
-    "refuses a package over 8,192 bytes",
+    "refuses a package over 16,384 bytes",
     (m) => {
-      const filler = (n) => "长".repeat(n);
+      const filler = "长".repeat(160);
       m.cheats = Array.from({ length: 16 }, (_, i) => ({
         ...m.cheats[0],
         id: `cheat-${i + 1}`,
-        description: { en: "Long.", zh: filler(160) },
+        description: { en: "Long.", zh: filler, ja: filler, ko: filler },
       }));
     },
-    ["the limit is 8,192, so shorten its text"],
+    ["the limit is 16,384, so shorten its text"],
   );
+  refusesText("refuses the placeholder author", (m) => ((m.authors = [{ name: "your-name" }]), delete m.author), [
+    'the author is still the template\'s, "your-name"',
+  ]);
+  refusesText("refuses the placeholder as a single author", (m) => (m.author = "your-name"), [
+    "the author is still the template's",
+  ]);
+  refusesText("refuses an author that differs from authors", (m) => (m.authors = [{ name: "Mei" }, { name: "Bo" }]), [
+    'author must equal the names in authors: "Mei, Bo"',
+  ]);
+  refusesText(
+    "refuses authors it cannot credit",
+    (m) => {
+      delete m.author;
+      m.authors = [{ name: "Mei", github: "-mei" }, { name: "x".repeat(41) }, { name: "Bo", url: "x" }];
+    },
+    ["authors 1 github must be a GitHub user name", "authors 2 name must be 1 to 40", "authors 3 has a key"],
+  );
+  refusesText(
+    "refuses authors whose joined names are too long",
+    (m) => {
+      delete m.author;
+      m.authors = [{ name: "x".repeat(40) }, { name: "y".repeat(40) }];
+    },
+    ["must fit in 60 characters; they take 82"],
+  );
+  refusesText("refuses two shell colours that differ", (m) => (m.shell = { color: "#000000" }), [
+    "shellColor and shell color must be the same",
+  ]);
+  refusesText("refuses an empty shell", (m) => (m.shell = {}), ["shell must be an object with at least one of"]);
+  refusesText(
+    "refuses a shell look it does not know",
+    (m) => (m.shell = { color: "#a1b2c3", material: "wood", board: "pink", size: 2 }),
+    ["shell color must look like", "shell material must be one of", "shell board must be one of", "list: size"],
+  );
+  refusesText("refuses an effects table without the capability", (m) => (m.effects = { 16: { kind: "pulse" } }), [
+    'a game with an effects table must list "effects"',
+  ]);
+  refusesText(
+    "refuses effects the site would not play",
+    (m) => {
+      m.capabilities.push("effects");
+      m.effects = {
+        128: { kind: "flash" },
+        16: { kind: "glow" },
+        17: { kind: "tint" },
+        18: { kind: "shake", color: "#FFFFFF", ms: 20, strength: 4 },
+        19: { kind: "clear", ms: 100 },
+      };
+    },
+    [
+      'effects has "128"',
+      "effects 16 kind must be one of flash, shake, pulse, tint, dim, burst, clear",
+      'effects 17: a tint needs "color"',
+      "effects 18: a shake takes no color",
+      "effects 18 ms must be a whole number from 50 to 1000",
+      "effects 18 strength must be 1 to 3",
+      "effects 19: a clear takes no ms",
+    ],
+  );
+  refusesText("refuses an effects capability the report does not record", (m) => m.capabilities.push("effects"), [
+    "does not record panel effects for every run",
+  ]);
+  refuses(
+    "refuses an effects capability with no effect in the report",
+    () => {
+      withManifest((m) => m.capabilities.push("effects"));
+      passReport(
+        sha(rom),
+        RUNS.map((run) => ({ ...run, fx: [] })),
+      );
+    },
+    ["the test report shows no panel effect"],
+  );
+  refuses("refuses effects the capabilities do not name", () => passReport(sha(rom), FX_RUNS), [
+    'shows panel effects (2 in all), so capabilities must list "effects"',
+  ]);
   refusesText("refuses the template's own title", (m) => (m.title.en = "PocketCart Template"), [
     "title is still the template's",
   ]);
@@ -248,7 +339,7 @@ try {
       m.haptics = { 200: [1], 6: [2000] };
       delete m.author;
     },
-    ["version must look like", "license must be", 'haptics has "200"', "haptics cue 6", 'game.json needs "author"'],
+    ["version must look like", "license must be", 'haptics has "200"', "haptics cue 6", 'game.json needs "authors"'],
   );
 
   mkdirSync(release, { recursive: true });
@@ -374,6 +465,12 @@ try {
   );
 
   console.log("make-cover");
+  kept([manifest, cover], () => {
+    withManifest((m) => ((m.shell = { color: "#102030" }), delete m.shellColor));
+    step("takes the colour from shell", COVER, [game, "--shot", "win-play", "--force"], {}, () =>
+      readPixels(readFileSync(cover))[0][0] === 0x102030 ? [] : ["the background is not the shell colour"],
+    );
+  });
   step("will not replace a cover by itself", COVER, [game, "--shot", "win-play"], { status: 1, says: ["add --force"] });
   let first = null;
   step(
@@ -409,23 +506,49 @@ try {
     says: ["no template named nes-none; the templates are nes-mmc3, nes-nrom"],
   });
   const make = [BANKED_ID, "--template", "nes-mmc3", "--to", join(repo, "games")];
-  step("makes the game", NEW_GAME, make, { says: ["from nes-mmc3"] }, () =>
-    existsSync(join(banked, "cfg", "mmc3.cfg")) ? [] : ["it has no cfg/mmc3.cfg"],
+  step("refuses a GitHub name it cannot link", NEW_GAME, [...make, "--author", "Mei", "--github", "mei lin"], {
+    status: 2,
+    says: ["--github must be a GitHub user name"],
+  });
+  step(
+    "makes the game under its author's name",
+    NEW_GAME,
+    [...make, "--author", 'Mei "$&" Lin', "--github", "mei-lin"],
+    { says: ["from nes-mmc3", 'Its author is Mei "$&" Lin (GitHub: mei-lin)'] },
+    () => {
+      const out = existsSync(join(banked, "cfg", "mmc3.cfg")) ? [] : ["it has no cfg/mmc3.cfg"];
+      const written = JSON.stringify(readJson(join(banked, "game.json")).authors);
+      if (written !== JSON.stringify([{ name: 'Mei "$&" Lin', github: "mei-lin" }])) out.push(`authors is ${written}`);
+      return out;
+    },
   );
-  writeJson(join(banked, "game.json"), { ...MANIFEST, title: { en: "Banked Game", zh: "分页游戏" } });
+  writeJson(join(banked, "game.json"), FULL_MANIFEST);
   writeFileSync(join(banked, "PLAYTEST.md"), "# Playtest\n\nStand-in for the self-test.\n");
   drawPicture(join(banked, "assets", "cover.png"), 960, 512);
   drawPicture(join(banked, "test", "out", "win-play.png"), 256, 240);
   drawPicture(join(banked, "test", "out", "win-won.png"), 256, 240);
   const bankedRom = built(banked);
-  passReport(sha(bankedRom), RUNS, bankedReport);
-  step("releases it as mapper 4", RELEASE, [banked], { says: [`Added ${BANKED_ID}`] }, () => {
+  passReport(sha(bankedRom), FX_RUNS, bankedReport);
+  step("releases it as mapper 4, with its authors, shell and effects", RELEASE, [banked], { says: [`Added ${BANKED_ID}`] }, () => {
     const { games } = readJson(list);
     const out = [];
     if (games.map((g) => `${g.id} ${g.mapper}`).join() !== `${ID} 0,${BANKED_ID} 4`) {
       out.push(`games.json lists ${games.map((g) => `${g.id} as mapper ${g.mapper}`).join(", ")}`);
     }
     if (games[1]?.sha256 !== sha(bankedRom)) out.push("the entry has another sha256");
+    if (games[1]?.author !== "Mei Lin, Bo") out.push(`the entry's author is ${games[1]?.author}`);
+    if (games[1]?.shellColor !== "#D9432B") out.push(`the entry's shellColor is ${games[1]?.shellColor}`);
+    const { haptics: _, ...pkg } = games[1]?.package ?? {};
+    const keys =
+      "v,version,license,title,tagline,description,controls,capabilities,cheats,effects,authors,shell,cover,screenshots";
+    if (Object.keys(pkg).join() !== keys) out.push(`the package's keys are ${Object.keys(pkg)}`);
+    const added = JSON.stringify([pkg.effects, pkg.authors, pkg.shell]);
+    const wanted = JSON.stringify([
+      { 16: { kind: "pulse", color: "#FF8A00", ms: 600, strength: 1 }, 17: { kind: "tint", color: "#3B1E6E" } },
+      [{ name: "Mei Lin", github: "mei-lin" }, { name: "Bo" }],
+      { color: "#D9432B", material: "frosted", board: "purple" },
+    ]);
+    if (added !== wanted) out.push(`the package holds ${added}`);
     if (!readFileSync(join(banked, "release", `${BANKED_ID}.nes`)).equals(bankedRom)) {
       out.push("release/ does not hold the built ROM");
     }

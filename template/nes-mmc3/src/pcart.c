@@ -12,6 +12,7 @@
 #define LINK_EVENT    (*(unsigned char *)0x4100)
 #define LINK_RUMBLE   (*(unsigned char *)0x4101)
 #define LINK_HAPTIC   (*(unsigned char *)0x4102)
+#define LINK_FX       (*(unsigned char *)0x4103)
 
 #define NAMETABLE     0x2000
 #define SECOND_SCREEN 0x0400
@@ -85,6 +86,12 @@ void __fastcall__ pc_event(unsigned char code) {
 void __fastcall__ pc_haptic(unsigned char cue) {
     if (pc_link >= 2) {
         LINK_HAPTIC = cue;
+    }
+}
+
+void __fastcall__ pc_fx(unsigned char code) {
+    if (pc_link >= 3) {
+        LINK_FX = code;
     }
 }
 

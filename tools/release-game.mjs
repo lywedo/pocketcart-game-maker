@@ -30,9 +30,9 @@ const USAGE = `usage: release-game.mjs <game folder>
 const MOVED = {
   "--title": '"title", under "en"',
   "--title-zh": '"title", under "zh"',
-  "--author": '"author"',
+  "--author": '"authors"',
   "--year": '"year"',
-  "--color": '"shellColor"',
+  "--color": '"shell", under "color"',
 };
 
 function fail(message, code = 1) {

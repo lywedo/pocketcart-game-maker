@@ -1,5 +1,5 @@
 {
   "changes": [
-    { "id": "wrong-offset", "why": "The old bytes are not at this offset, so the build must stop", "kind": "bytes", "at": "0x0009C5", "old": "50 52", "new": "51 52" }
+    { "id": "wrong-offset", "why": "The old bytes are not at this offset, so the build must stop", "kind": "bytes", "at": "0x0009ED", "old": "50 52", "new": "51 52" }
   ]
 }

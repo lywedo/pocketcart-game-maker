@@ -1,7 +1,7 @@
 {
   "changes": [
-    { "id": "title-text", "why": "Reword the prompt", "kind": "text", "at": "0x0009C4", "old": "PRESS START", "new": "PUSH START", "pad": " " },
-    { "id": "text-colour", "why": "Green text", "kind": "bytes", "at": "0x000976", "old": "30", "new": "2A" },
+    { "id": "title-text", "why": "Reword the prompt", "kind": "text", "at": "0x0009EC", "old": "PRESS START", "new": "PUSH START", "pad": " " },
+    { "id": "text-colour", "why": "Green text", "kind": "bytes", "at": "0x00099E", "old": "30", "new": "2A" },
     {
       "id": "star-art",
       "why": "A diamond instead of a star",
@@ -17,12 +17,12 @@
       "why": "The counting moved to a routine in unused space, reached by a JSR where the INC was",
       "kind": "asm",
       "free": true,
-      "at": "0x000A2C",
-      "cpu": "0x8A1C",
+      "at": "0x000A54",
+      "cpu": "0x8A44",
       "size": 16,
       "code": ["inc $042B", "rts"]
     },
-    { "id": "count-hook", "why": "Call the new routine", "kind": "bytes", "parts": [{ "at": "0x000490", "old": "EE 2B 04", "new": "20 1C 8A" }] }
+    { "id": "count-hook", "why": "Call the new routine", "kind": "bytes", "parts": [{ "at": "0x0004A0", "old": "EE 2B 04", "new": "20 44 8A" }] }
   ],
   "expect": [
     { "change": "title-text", "run": "boot", "shot": "first-screen", "picture": "changed" },

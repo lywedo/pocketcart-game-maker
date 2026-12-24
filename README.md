@@ -1,6 +1,30 @@
 # PocketCart Game Maker
 
-A skill for AI coding agents, with two jobs. Both end with proof on [PocketCart](https://game.lywedo.com/), the browser emulator the games are made for.
+Tell your AI coding agent what game you would like, in your own words, and it makes it: a small, original retro game you can play in your browser on [PocketCart](https://game.lywedo.com/). You do not need to know how to program.
+
+## Quick start
+
+You need a coding agent (such as Claude Code, Codex, GitHub Copilot or Gemini CLI), `git`, and [Docker](https://docs.docker.com/get-docker/), started. On Windows, do everything inside [WSL](https://learn.microsoft.com/windows/wsl/install), with Docker Desktop on Windows.
+
+1. **Set it up, once.** Paste this into a terminal:
+
+   ```sh
+   mkdir -p ~/pocketcart && cd ~/pocketcart
+   git clone https://github.com/lywedo/pocketcart-game-maker
+   ./pocketcart-game-maker/install.sh
+   ```
+
+   Or ask your agent to do it: "Clone https://github.com/lywedo/pocketcart-game-maker into ~/pocketcart and run its install.sh."
+
+2. **Start your agent again and talk to it.** "Make me a game about a lighthouse keeper." "I want a tank game." "帮我做个游戏。" No idea yet? Say so, and it offers you three.
+
+3. **Answer its four questions:** which idea, is the plan right, was it fun, shall I release it. It does the rest and tells you what is happening.
+
+The first set-up downloads about 380 MB, takes 1.6 GB of disk and 2 to 4 minutes on a fast connection. If something is missing, `install.sh` says what to do; then run it again. It is safe to repeat.
+
+## What it does
+
+It is a skill for AI coding agents, with two jobs. Both end with proof on PocketCart, the browser emulator the games are made for.
 
 - **Make a game.** It turns an idea into a small, original NES game.
 - **Change a game.** You give it an NES game file you have. It works out how the game is built, draws its story and its gameplay as diagrams, and makes the changes you ask for: text, graphics, colours, levels, rules. You get the changed ROM and a small patch file.
@@ -12,7 +36,7 @@ The repo holds four things:
 - **Test tools** ([tools/](tools/)): `pcart-check` plays a game's scripted runs on PocketCart and reports which gates pass.
 - **Mod tools** ([tools/pcart-mod.mjs](tools/pcart-mod.mjs)): play a game by script, search its memory, trace its code, find its text and data, apply a list of changes and prove them on PocketCart.
 
-Finished original games are published with their full source in [pocketcart-games](https://github.com/lywedo/pocketcart-games). Each is a package: the ROM with a cover, English and Chinese text, a controls list, cheats and haptic patterns ([docs/PACKAGE.md](docs/PACKAGE.md)). PocketCart reads that repo live: a game is on the site a few minutes after its release reaches the main branch ([docs/RELEASING.md](docs/RELEASING.md)). Games you change are never published: they stay in a private folder on your machine.
+Finished original games are published with their full source in [pocketcart-games](https://github.com/lywedo/pocketcart-games). Each is a package: the ROM with a cover, English and Chinese text, a controls list, its authors' names, its own cartridge look, cheats, vibration patterns and effects around the screen ([docs/PACKAGE.md](docs/PACKAGE.md)). PocketCart reads that repo live: a game is on the site a few minutes after its release reaches the main branch ([docs/RELEASING.md](docs/RELEASING.md)). Games you change are never published: they stay in a private folder on your machine.
 
 ## Two templates
 
@@ -29,49 +53,45 @@ Each split costs processor time in every frame; [the MMC3 template's README](tem
 
 The game maker has no emulator of its own. `pcart-check` and the mod tools open PocketCart in a headless browser and drive the site's [test interface](docs/TEST-INTERFACE.md); without PocketCart there is no test result, and the workflow does not accept a game or a change without one. The ROM is handed to the page and runs inside the browser on your machine; the tools do not send it to a server.
 
-The games themselves are ordinary NES ROMs and run on other emulators. They also carry [PocketCart Link](docs/POCKETCART-LINK.md), a small port that only PocketCart answers, so extras such as device rumble work there and stay quiet elsewhere.
+The games themselves are ordinary NES ROMs and run on other emulators. They also carry [PocketCart Link](docs/POCKETCART-LINK.md), a small port that only PocketCart answers, so extras such as vibration and effects around the screen work there and stay quiet elsewhere.
 
-## Quick start
+## What `install.sh` does
 
-You need [Docker](https://docs.docker.com/get-docker/) and a network connection; on macOS and Windows that means Docker Desktop, and on Windows you run the commands from WSL. Nothing else is installed on your machine: every tool runs in a container that `./pcart` builds the first time you use it (a few minutes), with Node.js 22, cc65 2.19, Chromium and Mesen 2.1.1.
+1. Checks that `git` and Docker are ready, and says what to do if not.
+2. Clones [pocketcart-games](https://github.com/lywedo/pocketcart-games) beside this repo, unless it is there. New games go into it.
+3. Links this repo into each of these skills folders that exists: `~/.claude/skills` (Claude Code), `~/.agents/skills` (Codex, Copilot, Gemini CLI, Cursor, OpenCode), `~/.copilot/skills`, `~/.gemini/skills`, `~/.cursor/skills` and `~/.config/opencode/skills`. It creates no such folder; if you have none, it tells you which one to make.
+4. Runs `./pcart setup`: builds the tools and checks them.
 
-```sh
-git clone https://github.com/lywedo/pocketcart-game-maker
-git clone https://github.com/lywedo/pocketcart-games
-cd pocketcart-game-maker
+It changes nothing else. An agent without skill support can be started inside this repo instead: `AGENTS.md` and `CLAUDE.md` both lead to `SKILL.md`. To update later, run `git pull` in this folder, then `./pcart setup`.
 
-./pcart node tools/doctor.mjs                           # builds the container, then checks it and PocketCart
-./pcart node template/nes-nrom/tools/build.mjs          # builds the placeholder game
-./pcart node tools/pcart-check.mjs template/nes-nrom    # plays its test runs on PocketCart
-```
+## Running the tools yourself
 
-The last command prints one line per gate and writes `test/out/report.json` plus screenshots.
+Your agent does this for you. By hand, run everything from inside this folder through `./pcart`:
 
-`./pcart <command>` runs one command in the container, in the same folder you ran it from. It shares the folder that holds this repo, and nothing else, so keep the games repo beside it. Files it writes belong to you, not to root. To remove everything later, delete the image: `docker image rm` followed by the name `./pcart` printed when it built it (`pocketcart-game-maker:local-…`).
+| Command | What it does |
+|---|---|
+| `./pcart setup` | Builds the tools if needed, then checks everything |
+| `./pcart doctor` | The check alone. Every failing line says what to do |
+| `./pcart docker` | Checks only that Docker is ready |
+| `./pcart version`, `./pcart help` | The versions in use; the list of commands |
+| `./pcart node tools/new-game.mjs my-game --author "Mei Lin" --github mei-lin` | Starts a game in `../pocketcart-games/games/my-game`. Add `--template nes-mmc3` for the bigger template |
+| `./pcart node template/nes-nrom/tools/build.mjs` | Builds the placeholder game |
+| `./pcart node tools/pcart-check.mjs template/nes-nrom` | Plays its test runs on PocketCart, prints one line per gate, and writes `test/out/report.json` and screenshots |
 
-## Use it as a skill
+`./pcart <command>` runs one command in a container, in the same folder you ran it from. The container holds Node.js 22, cc65 2.19, Chromium and Mesen 2.1.1; none of them is installed on your machine. It can see the folder that holds this repo, and nothing else, so keep both repos together in a folder of their own. Files it writes belong to you, not to root.
 
-With both repos cloned as above, link this one into your agent's skills folder. For Claude Code:
+**The first build** downloads about 380 MB and makes an image of 1.6 GB. Measured twice on one computer with a fast connection, it took about 2 minutes and just under 4. If it stops halfway, `./pcart` says whether it looks like the network; run the same command again and it continues where it stopped.
 
-```sh
-ln -s "$PWD" ~/.claude/skills/pocketcart-game-maker     # run inside pocketcart-game-maker
-```
+**Two optional settings**, as environment variables:
 
-Then ask for a game, for example "make a NES game about a lighthouse keeper". The agent reads [SKILL.md](SKILL.md), builds and tests the game through `./pcart`, and stops to ask you at four points: the idea, the spec, the playtest and the release.
+- `PCART_IMAGE` names a ready-made container image to use instead of building one, for example one your team keeps in its own registry. It must be built from this repo's `Dockerfile`. No such image is published.
+- `POCKETCART_URL` tests against another PocketCart address.
 
-An agent without skill support can be started inside this repo instead: `AGENTS.md` and `CLAUDE.md` both lead to `SKILL.md`.
-
-New games go into `pocketcart-games/games/`, one folder each. To start one by hand:
-
-```sh
-./pcart node tools/new-game.mjs my-game-name            # creates ../pocketcart-games/games/my-game-name
-```
-
-That copies `nes-nrom`. Add `--template nes-mmc3` to start from the other one.
+**To remove everything**, delete the image `./pcart version` names (`docker image rm <name>`), the links in the skills folders, and the two repos.
 
 ## Change a game you have
 
-Put the game file somewhere inside the folder that holds this repo, then ask your agent, for example "analyse this ROM and draw how the game plays" or "make the timer twice as long". By hand it starts like this:
+Tell your agent where the game file is and what you want, for example "analyse this ROM and draw how the game plays" or "make the timer twice as long". It copies the file to where its tools can read it. By hand, put the file inside the folder that holds this repo; then it starts like this:
 
 ```sh
 ./pcart node tools/pcart-mod.mjs new ../my-roms/some-game.nes    # creates ../pocketcart-mods/some-game
@@ -93,12 +113,12 @@ Limits: NES only, and so far used on mapper 0 games; bank-switched games are sup
 
 | Tool | What it does |
 |---|---|
-| `tools/doctor.mjs` | Checks the container: Node.js, cc65 (by building and checking both templates), the browser, that Mesen plays a ROM and takes button presses, the mod tools' packages, and that PocketCart answers |
+| `tools/doctor.mjs` | Checks the container: Node.js, cc65 (by building and checking both templates), the browser, that Mesen plays a ROM and takes button presses, the mod tools' packages, that PocketCart answers, and whether it knows panel effects |
 | `tools/pcart-check.mjs <game>` | Runs `test/gates.json` on PocketCart: boots, scripted win and lose runs, a random-input soak, late frames, sprites per line, sound, repeatability, and that nothing depends on what RAM held at power on |
 | `tools/pcart-portable.mjs <game>` | Second opinion: replays the same runs in Mesen to show the ROM also runs away from PocketCart and reads no memory it never wrote |
-| `tools/new-game.mjs <name>` | Copies a template (`nes-nrom` unless `--template` says otherwise) into the games repo under a new name |
+| `tools/new-game.mjs <name>` | Copies a template (`nes-nrom` unless `--template` says otherwise) into the games repo under a new name, with its maker's name from `--author` |
 | `tools/make-cover.mjs <game> --shot <name>` | Makes a plain 960 by 512 cover from one of the game's own test screenshots |
-| `tools/release-game.mjs <game>` | Rebuilds a finished game, checks its `game.json` and pictures, checks its report is a full pass for those exact bytes that also proves its cheats and haptics, and writes its ROM and pictures into `release/` and its entry into the games repo's `games.json` |
+| `tools/release-game.mjs <game>` | Rebuilds a finished game, checks its `game.json` and pictures, checks its report is a full pass for those exact bytes that also proves its cheats, haptics and panel effects, and writes its ROM and pictures into `release/` and its entry into the games repo's `games.json` |
 | `tools/verify-games.mjs [<games repo>]` | Checks the games repo before anything reaches main, where PocketCart reads it live: every entry and package, every released file, every test report, a byte-identical rebuild of each game, and no stray files |
 | `tools/selftest-release.mjs` | Runs the release and cover tools on a throwaway games repo holding a template's placeholder game |
 | `tools/pcart-mod.mjs check <project>` | For a changed game: rebuilds it from the original, checks that both patches reproduce it, plays every run on the original and on the changed ROM on PocketCart, and tests what each change was expected to do |

@@ -11,8 +11,8 @@ export function shown(path) {
 }
 export const PAD = ["up", "down", "left", "right", "a", "b", "select", "start"];
 const NAME = /^[a-z0-9-]+$/;
-const CUE = /^[1-9]\d{0,2}$/;
-const LAST_CUE = 127;
+const CODE = /^[1-9]\d{0,2}$/;
+const LAST_CODE = 127;
 
 export class GatesError extends Error {}
 
@@ -35,7 +35,8 @@ export function readGates(folder) {
     names.add(run.name);
     checkSteps(run.name, run.steps);
     checkCheatIds(run.name, run.cheats);
-    checkCueCounts(run.name, run.expect?.haptics);
+    checkCounts(run.name, "haptics", "haptic cue", run.expect?.haptics);
+    checkCounts(run.name, "fx", "panel effect", run.expect?.fx);
   }
   return gates;
 }
@@ -48,17 +49,17 @@ function checkCheatIds(name, ids) {
   if (new Set(ids).size !== ids.length) throw new GatesError(`run ${name} lists a cheat twice`);
 }
 
-function checkCueCounts(name, counts) {
+function checkCounts(name, key, what, counts) {
   if (counts === undefined) return;
   if (counts === null || typeof counts !== "object" || Array.isArray(counts)) {
-    throw new GatesError(`run ${name}: "haptics" is an object of cue codes and counts, such as { "6": 3 }`);
+    throw new GatesError(`run ${name}: "${key}" is an object of ${what} codes and counts, such as { "6": 3 }`);
   }
   for (const [code, count] of Object.entries(counts)) {
-    if (!CUE.test(code) || Number(code) > LAST_CUE) {
-      throw new GatesError(`run ${name}: haptic cue "${code}" is not a decimal code from 1 to ${LAST_CUE}`);
+    if (!CODE.test(code) || Number(code) > LAST_CODE) {
+      throw new GatesError(`run ${name}: ${what} "${code}" is not a decimal code from 1 to ${LAST_CODE}`);
     }
     if (!Number.isInteger(count) || count < 0) {
-      throw new GatesError(`run ${name}: the count of haptic cue ${code} must be a whole number`);
+      throw new GatesError(`run ${name}: the count of ${what} ${code} must be a whole number`);
     }
   }
 }

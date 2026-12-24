@@ -26,7 +26,7 @@ Go through this list before you call a build done. "Template" means `runtime.s` 
 17. **Randomness.** Seed a small generator from `pc_frames` at the moment the player presses Start. Scripted runs press at fixed frames, so they repeat exactly; a generator seeded from anything else will fail the `repeatable` gate.
 18. **Sound.** `pc_beep()` plays one tone on the first pulse channel and stops by itself. For more, write the sound chip's registers from one place, once per frame. Do not use sampled sound (DMC): it disturbs controller reads.
 19. **Region.** NTSC timing, 60 frames a second. PocketCart does not emulate PAL.
-20. **Link.** Call `pc_event()` for title, start, win and lose. Never branch gameplay on `pc_link`; use it only for extras (haptic cues, a "LINK ON" badge).
+20. **Link.** Call `pc_event()` for title, start, win and lose. Never branch gameplay on `pc_link`; use it only for extras (haptic cues, panel effects, a "LINK ON" badge). A `tint` or a `dim` stays until something ends it: send `FX_CLEAR` when you return to the title.
 
 ## MMC3 (`template/nes-mmc3`)
 

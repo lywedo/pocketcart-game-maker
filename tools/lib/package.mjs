@@ -11,7 +11,8 @@ export const MANIFEST = "game.json";
 export const COVER = "assets/cover.png";
 export const COVER_RULE = { width: 960, height: 512, maxBytes: 262144 };
 export const SHOT_RULE = { width: 256, height: 240, maxBytes: 65536 };
-export const MAX_PACKAGE_BYTES = 8192;
+export const MAX_PACKAGE_BYTES = 16384;
+export const PLACEHOLDER_AUTHOR = "your-name";
 const TEMPLATE_TITLES = ["PocketCart Template", "PocketCart 模板"];
 export const COLOUR = /^#[0-9A-F]{6}$/;
 export const YEAR = /^\d{4}$/;
@@ -19,7 +20,21 @@ export const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const SHA256 = /^[0-9a-f]{64}$/;
 
 const LICENCE = "GPL-3.0-only";
-const CAPABILITIES = ["haptics", "two-players"];
+const CAPABILITIES = ["haptics", "effects", "two-players"];
+const MATERIALS = ["glossy", "matte", "metallic", "translucent", "frosted"];
+const BOARDS = ["green", "blue", "red", "black", "purple"];
+const SHELL_ORDER = ["color", "material", "board"];
+const GITHUB_USER = /^(?!-)[A-Za-z0-9-]{1,39}(?<!-)$/;
+const EFFECT_ORDER = ["kind", "color", "ms", "strength"];
+const EFFECT_KINDS = {
+  flash: { needed: [], optional: ["color", "ms", "strength"], ms: [50, 400] },
+  shake: { needed: [], optional: ["ms", "strength"], ms: [50, 1000] },
+  pulse: { needed: [], optional: ["color", "ms", "strength"], ms: [100, 3000] },
+  tint: { needed: ["color"], optional: ["strength"] },
+  dim: { needed: [], optional: ["strength"] },
+  burst: { needed: [], optional: ["color", "ms", "strength"], ms: [300, 3000] },
+  clear: { needed: [], optional: [] },
+};
 const NEEDED_LANGUAGES = ["en", "zh"];
 const MAX_LANGUAGES = 8;
 const LANGUAGE = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|\d{3}))?$/;
@@ -42,17 +57,21 @@ const MAX_CUES = 32;
 const MAX_PULSES = 8;
 const MAX_PULSE_MS = 1000;
 const MAX_PATTERN_MS = 2000;
+const MAX_AUTHORS = 8;
+const MAX_AUTHOR_NAME = 40;
+const MAX_EFFECTS = 32;
+const MAX_STRENGTH = 3;
 
 const SHARED_NEEDED = ["version", "license", "title", "tagline", "description", "controls", "capabilities", "cheats"];
 const MANIFEST_KEYS = {
-  needed: ["package", "author", ...SHARED_NEEDED],
-  optional: ["year", "shellColor", "haptics", "screenshots"],
+  needed: ["package", ...SHARED_NEEDED],
+  optional: ["author", "authors", "year", "shellColor", "shell", "haptics", "effects", "screenshots"],
 };
 const PACKAGE_KEYS = {
   needed: ["v", ...SHARED_NEEDED, "cover"],
-  optional: ["haptics", "screenshots"],
+  optional: ["haptics", "effects", "authors", "shell", "screenshots"],
 };
-const PACKAGE_ORDER = ["v", ...SHARED_NEEDED, "haptics", "cover", "screenshots"];
+const PACKAGE_ORDER = ["v", ...SHARED_NEEDED, "haptics", "effects", "authors", "shell", "cover", "screenshots"];
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isWhole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -161,7 +180,7 @@ function capabilityProblems(value) {
   return [
     ...value
       .filter((token) => !CAPABILITIES.includes(token))
-      .map((token) => `capabilities names ${JSON.stringify(token)}; the known ones are ${CAPABILITIES.join(" and ")}`),
+      .map((token) => `capabilities names ${JSON.stringify(token)}; the known ones are ${CAPABILITIES.join(", ")}`),
     ...repeated(value).map((token) => `capabilities lists ${JSON.stringify(token)} twice`),
   ];
 }
@@ -183,6 +202,85 @@ function hapticProblems(value) {
   }
   return out;
 }
+
+const isColour = (value) => typeof value === "string" && COLOUR.test(value);
+
+function effectProblems(item, name) {
+  if (!isObject(item)) return [`${name} must be an object, like { "kind": "pulse", "color": "#FF8A00" }`];
+  if (typeof item.kind !== "string" || !Object.hasOwn(EFFECT_KINDS, item.kind)) {
+    return [`${name} kind must be one of ${Object.keys(EFFECT_KINDS).join(", ")}`];
+  }
+  const rule = EFFECT_KINDS[item.kind];
+  const out = [];
+  for (const key of Object.keys(item)) {
+    if (key === "kind" || rule.needed.includes(key) || rule.optional.includes(key)) continue;
+    const known = EFFECT_ORDER.includes(key);
+    out.push(known ? `${name}: a ${item.kind} takes no ${key}` : `${name} has a key docs/PACKAGE.md does not list: ${key}`);
+  }
+  for (const key of rule.needed) if (!Object.hasOwn(item, key)) out.push(`${name}: a ${item.kind} needs "${key}"`);
+  if (Object.hasOwn(item, "color") && !isColour(item.color)) {
+    out.push(`${name} color must look like #1A2B3C, in capitals`);
+  }
+  if (rule.ms && Object.hasOwn(item, "ms") && !isWhole(item.ms, ...rule.ms)) {
+    out.push(`${name} ms must be a whole number from ${rule.ms[0]} to ${rule.ms[1]} for a ${item.kind}`);
+  }
+  if (Object.hasOwn(item, "strength") && !isWhole(item.strength, 1, MAX_STRENGTH)) {
+    out.push(`${name} strength must be 1 to ${MAX_STRENGTH}`);
+  }
+  return out;
+}
+
+function effectsProblems(value) {
+  if (!isObject(value)) return ['effects must map effect codes to effects, like { "16": { "kind": "pulse" } }'];
+  const out = [];
+  if (Object.keys(value).length > MAX_EFFECTS) out.push(`effects may hold at most ${MAX_EFFECTS} codes`);
+  for (const [code, item] of Object.entries(value)) {
+    if (!CUE.test(code) || Number(code) > MAX_CUE) {
+      out.push(`effects has "${code}"; an effect code is a decimal number from 1 to ${MAX_CUE}`);
+    } else {
+      out.push(...effectProblems(item, `effects ${code}`));
+    }
+  }
+  return out;
+}
+
+function shellProblems(value) {
+  if (!isObject(value) || Object.keys(value).length === 0) {
+    return [`shell must be an object with at least one of ${SHELL_ORDER.join(", ")}`];
+  }
+  const out = keyProblems(value, { needed: [], optional: SHELL_ORDER }, "shell");
+  if (Object.hasOwn(value, "color") && !isColour(value.color)) {
+    out.push("shell color must look like #1A2B3C, in capitals");
+  }
+  for (const [key, known] of [["material", MATERIALS], ["board", BOARDS]]) {
+    if (Object.hasOwn(value, key) && !known.includes(value[key])) {
+      out.push(`shell ${key} must be one of ${known.join(", ")}`);
+    }
+  }
+  return out;
+}
+
+const authorProblems = (item, name) => {
+  const out = keyProblems(item, { needed: ["name"], optional: ["github"] }, name);
+  if (Object.hasOwn(item, "name")) out.push(textProblem(item.name, `${name} name`, { max: MAX_AUTHOR_NAME }));
+  if (Object.hasOwn(item, "github") && githubProblem(item.github)) out.push(`${name} ${githubProblem(item.github)}`);
+  return out.filter(Boolean);
+};
+
+export function githubProblem(value) {
+  if (typeof value === "string" && GITHUB_USER.test(value)) return null;
+  return "github must be a GitHub user name: 1 to 39 letters, digits and dashes, with no dash at either end";
+}
+
+export const authorNameProblem = (value, what) => textProblem(value, what, { max: MAX_AUTHOR_NAME });
+
+export const joinedAuthors = (authors) => authors.map((author) => author.name).join(", ");
+
+/** The one-line credit an entry carries: the old single string, or the authors' names. */
+export const creditOf = (manifest) => (manifest.authors ? joinedAuthors(manifest.authors) : manifest.author);
+
+/** The cartridge colour an entry carries, from either place a manifest may give it. */
+export const shellColourOf = (manifest) => manifest.shell?.color ?? manifest.shellColor;
 
 /** The rules game.json and the package in games.json have in common. */
 function sharedProblems(value) {
@@ -210,6 +308,32 @@ function sharedProblems(value) {
   if (Object.hasOwn(value, "haptics") && Array.isArray(value.capabilities) && !value.capabilities.includes("haptics")) {
     out.push('a game with a haptics table must list "haptics" in capabilities');
   }
+  check("effects", effectsProblems);
+  if (Object.hasOwn(value, "effects") && Array.isArray(value.capabilities) && !value.capabilities.includes("effects")) {
+    out.push('a game with an effects table must list "effects" in capabilities');
+  }
+  check("authors", (v) => rowsProblems(v, "authors", MAX_AUTHORS, authorProblems));
+  check("shell", shellProblems);
+  return out;
+}
+
+function creditProblems(manifest) {
+  const single = Object.hasOwn(manifest, "author");
+  const several = Object.hasOwn(manifest, "authors");
+  if (!single && !several) return [`${MANIFEST} needs "authors", like [{ "name": "Mei" }]`];
+  const out = single ? [textProblem(manifest.author, "author")].filter(Boolean) : [];
+  const list = Array.isArray(manifest.authors) ? manifest.authors.filter(isObject) : [];
+  if (several && rowsProblems(manifest.authors, "authors", MAX_AUTHORS, authorProblems).length === 0) {
+    const joined = joinedAuthors(list);
+    if (joined.length > MAX_TEXT) {
+      out.push(`the authors' names joined by ", " must fit in ${MAX_TEXT} characters; they take ${joined.length}`);
+    }
+    if (single && manifest.author !== joined) out.push(`author must equal the names in authors: "${joined}"`);
+  }
+  const names = [manifest.author, ...list.flatMap(({ name, github }) => [name, github])];
+  if (names.some((name) => typeof name === "string" && name.trim().toLowerCase() === PLACEHOLDER_AUTHOR)) {
+    out.push(`the author is still the template's, "${PLACEHOLDER_AUTHOR}": put the maker's own name in ${MANIFEST}`);
+  }
   return out;
 }
 
@@ -220,12 +344,13 @@ export function manifestProblems(manifest) {
     if (Object.hasOwn(manifest, key) && bad(manifest[key])) out.push(message);
   };
   check("package", (v) => v !== PACKAGE, `package must be ${PACKAGE}`);
-  if (Object.hasOwn(manifest, "author")) out.push(...[textProblem(manifest.author, "author")].filter(Boolean));
+  out.push(...creditProblems(manifest));
   check("year", (v) => typeof v !== "string" || !YEAR.test(v), 'year must be four digits in quotes, like "2026"');
+  check("shellColor", (v) => !isColour(v), "shellColor must look like #1A2B3C, in capitals");
   check(
     "shellColor",
-    (v) => typeof v !== "string" || !COLOUR.test(v),
-    "shellColor must look like #1A2B3C, in capitals",
+    (v) => isObject(manifest.shell) && Object.hasOwn(manifest.shell, "color") && manifest.shell.color !== v,
+    "shellColor and shell color must be the same; keep only shell",
   );
   check(
     "screenshots",
@@ -319,8 +444,22 @@ function inOrder(text) {
   return Object.fromEntries([...NEEDED_LANGUAGES, ...rest].map((lang) => [lang, text[lang]]));
 }
 
+const pick = (value, keys) =>
+  Object.fromEntries(keys.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]]));
+
+function extras({ haptics, effects, authors, shell }) {
+  const out = {};
+  if (haptics && Object.keys(haptics).length) out.haptics = haptics;
+  if (effects && Object.keys(effects).length) {
+    out.effects = Object.fromEntries(Object.entries(effects).map(([code, item]) => [code, pick(item, EFFECT_ORDER)]));
+  }
+  if (authors) out.authors = authors.map((author) => pick(author, ["name", "github"]));
+  if (shell) out.shell = pick(shell, SHELL_ORDER);
+  return out;
+}
+
 function buildPackage(manifest, cover, shots) {
-  const { version, license, title, tagline, description, controls, capabilities, cheats, haptics } = manifest;
+  const { version, license, title, tagline, description, controls, capabilities, cheats } = manifest;
   return {
     v: PACKAGE,
     version,
@@ -336,7 +475,7 @@ function buildPackage(manifest, cover, shots) {
       description: inOrder(cheat.description),
       code: cheat.code,
     })),
-    ...(haptics && Object.keys(haptics).length ? { haptics } : {}),
+    ...extras(manifest),
     cover,
     ...(shots.length ? { screenshots: shots } : {}),
   };
@@ -408,5 +547,21 @@ export function proofProblems(report, pkg) {
   if (claimed && cues === 0) out.push('capabilities lists "haptics", but the test report shows no haptic cue');
   if (!claimed && cues > 0)
     out.push(`the test report shows haptic cues (${cues} in all), so capabilities must list "haptics"`);
+  out.push(...effectProofProblems(runs, pkg.capabilities.includes("effects")));
   return out;
+}
+
+function effectProofProblems(runs, claimed) {
+  // A report from a site older than Link 3 has no fx; that is sound for a game that claims no effects.
+  if (claimed && runs.some((run) => !Array.isArray(run.fx))) {
+    return [
+      "test/out/report.json does not record panel effects for every run: run pcart-check again on a PocketCart with Link 3",
+    ];
+  }
+  const sent = runs.reduce((sum, run) => sum + (Array.isArray(run.fx) ? run.fx.length : 0), 0);
+  if (claimed && sent === 0) return ['capabilities lists "effects", but the test report shows no panel effect'];
+  if (!claimed && sent > 0) {
+    return [`the test report shows panel effects (${sent} in all), so capabilities must list "effects"`];
+  }
+  return [];
 }

@@ -28,7 +28,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `cfg/mmc3.cfg` | The memory map for the linker |
 | `assets/chr/*.png` | The tile sheets |
 | `assets/cover.png` | The cover, 960 by 512 pixels. The build does not turn it into tiles |
-| `game.json` | The game's package: title, text in English and Chinese, controls, cheats, haptic patterns |
+| `game.json` | The game's package: title, text in English and Chinese, authors, cartridge look, controls, cheats, haptic patterns, panel effects |
 | `tools/build.mjs` | The build |
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
 | `tools/pack-screen.mjs` | Packs a screen for `pc_far_screen()`; its first lines describe the format |
@@ -165,6 +165,7 @@ Measured in Mesen, in processor cycles; a frame has 29,780:
 - With the screen on, change tiles with `pc_put()` or `pc_tiles()` only. With it off, use `pc_fill()`, `pc_text()` and `pc_far_screen()`.
 - Report `EV_TITLE`, `EV_START`, `EV_WIN` and `EV_LOSE` with `pc_event()`; use `0x10` to `0xEF` for your own events.
 - Say what the player should feel with `pc_haptic(HAPTIC_HURT)`. Your own cues, `0x10` to `0x7F`, need a pattern under `haptics` in `game.json`.
+- For a flash, a shake or a glow around the screen, call `pc_fx(FX_SHAKE)` at the few moments that matter. Your own effects, `0x10` to `0x7F`, need an entry under `effects` in `game.json`.
 - A cheat is a switch: `pc_switch[n]` is non-zero while the cheat code `03F8:01` (for switch 0, up to `03FF:01` for switch 7) is on. Test it where its effect belongs, on every frame. The addresses are fixed in `cfg/mmc3.cfg`; do not move them. Each cheat needs an entry in `game.json` and a run in `test/gates.json`, as the placeholder's "Endless time" has.
 - If a frame is late, the runtime shows the last one again, bands included, and counts it in `pc_lag`.
 

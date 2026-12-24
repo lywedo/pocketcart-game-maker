@@ -6,13 +6,13 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "./lib/args.mjs";
 import { shown } from "./lib/gates.mjs";
-import { COLOUR, COVER, COVER_RULE, MANIFEST, SHOT_RULE } from "./lib/package.mjs";
+import { COLOUR, COVER, COVER_RULE, MANIFEST, SHOT_RULE, shellColourOf } from "./lib/package.mjs";
 import { PngError, pngInfo, readPixels, writeIndexed } from "./lib/png.mjs";
 import { ModError } from "./lib/project.mjs";
 
 const USAGE = `usage: make-cover.mjs <game folder> --shot <name> [--color <#RRGGBB>] [--force]
   --shot     a picture in test/out/, without .png, such as win-play
-  --color    the background; without it, the shellColor in game.json
+  --color    the background; without it, the shell colour in game.json
   --force    replace the cover the game already has`;
 const DEFAULT_COLOUR = "#2B4C7E";
 const SCALE = 2;
@@ -26,7 +26,7 @@ function fail(message, code = 1) {
 
 function shellColour(folder) {
   try {
-    return JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"))?.shellColor ?? DEFAULT_COLOUR;
+    return shellColourOf(JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"))) ?? DEFAULT_COLOUR;
   } catch {
     return DEFAULT_COLOUR;
   }

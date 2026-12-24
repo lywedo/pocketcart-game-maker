@@ -7,30 +7,36 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { INTERFACE } from "./lib/gates.mjs";
 import { HOLD_LUA, findMesen, runMesen } from "./lib/mesen.mjs";
+import { SiteError, siteUrl, visitSite } from "./lib/site.mjs";
 import { PLACEHOLDER, TEMPLATES, copyTemplate } from "./lib/template.mjs";
 
-const DEFAULT_URL = "https://game.lywedo.com/";
 const NODE_MAJOR = 22;
 // What each template builds to with the cc65 2.19 release. Update a line whenever that template's ROM changes.
 const RELEASE_ROMS = {
-  "nes-mmc3": "2632eb0c1961a9a8411d28d7d96ddaac5bd0d2494879d5bac9937d5ff9baefa3",
-  "nes-nrom": "2ab12b13310061d376dc4ba7b03d6ddc44a6d85c5fad473f1ad68e774c169e7d",
+  "nes-mmc3": "68ccc60daf48c250029a7d9c9c6e2848a12ee4209b355d6f51a4ab10e2b5994a",
+  "nes-nrom": "79a55dbd2b52cc6eeb41252ca857041a54844e9af1ebecf779a8fcec7c009a12",
 };
 const CC65_TOOLS = ["cc65", "ca65", "ld65"];
-const USE_PCART = "Run the tools through ./pcart, whose container has everything (see README.md)";
+const USE_PCART =
+  "run ./pcart doctor, whose container has everything. If you did, the container image is damaged: delete the image ./pcart version names (docker image rm <name>), then run ./pcart setup";
+const RESTORE = "if you changed template/, undo it (git checkout -- template); otherwise update this repo (git pull)";
 const USAGE = "usage: doctor.mjs [--url <address>] [--strict]";
 
 let failures = 0;
 
 function say(state, name, detail) {
-  if (state === "FAIL") failures++;
   console.log(`  ${state.padEnd(4)} ${name.padEnd(10)} ${detail}`);
 }
 
+function fail(name, detail, fix) {
+  failures++;
+  say("FAIL", name, detail);
+  console.log(`       ${"".padEnd(10)} What to do: ${fix}.`);
+}
+
 function parseArgs(argv) {
-  const out = { url: process.env.POCKETCART_URL ?? DEFAULT_URL, strict: false };
+  const out = { url: siteUrl(), strict: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--strict") out.strict = true;
     else if (argv[i] === "--url" && argv[i + 1]) out.url = argv[++i];
@@ -45,7 +51,7 @@ function parseArgs(argv) {
 function checkNode() {
   const version = process.versions.node;
   if (Number(version.split(".")[0]) >= NODE_MAJOR) say("ok", "node", `v${version}`);
-  else say("FAIL", "node", `v${version} is older than ${NODE_MAJOR}. ${USE_PCART}`);
+  else fail("node", `v${version} is older than ${NODE_MAJOR}`, USE_PCART);
 }
 
 function checkCc65() {
@@ -53,7 +59,7 @@ function checkCc65() {
   for (const tool of CC65_TOOLS) {
     const done = spawnSync(tool, ["--version"], { encoding: "utf8" });
     if (done.error) {
-      say("FAIL", "cc65", `${tool} was not found. ${USE_PCART}`);
+      fail("cc65", `${tool} was not found`, USE_PCART);
       return false;
     }
     versions.push(`${done.stdout}${done.stderr}`.trim().split("\n")[0]);
@@ -71,7 +77,7 @@ function checkBuild(template, strict) {
     const built = /: (\d+) bytes, sha256 ([0-9a-f]{64})/.exec(done.stdout ?? "");
     if (done.status !== 0 || !built) {
       const why = `${done.stderr ?? ""}`.trim().split("\n").slice(-3).join(" | ");
-      say("FAIL", "build", `${template} does not build: ${why || "no output"}`);
+      fail("build", `${template} does not build: ${why || "no output"}`, RESTORE);
       return null;
     }
     say("ok", "build", `${template} builds (${built[1]} bytes)`);
@@ -81,7 +87,8 @@ function checkBuild(template, strict) {
       const detail = RELEASE_ROMS[template]
         ? "this cc65 gives other ROM bytes than the 2.19 release. Fine for making and testing a game; a release must be rebuilt with cc65 2.19"
         : "not compared: tools/doctor.mjs does not know what the cc65 2.19 release builds it to";
-      say(strict ? "FAIL" : "note", "bytes", `${template}: ${detail}`);
+      if (strict) fail("bytes", `${template}: ${detail}`, `${RESTORE}, or rebuild the container image if its cc65 changed`);
+      else say("note", "bytes", `${template}: ${detail}`);
     }
     return readFileSync(join(scratch, "build", `${PLACEHOLDER}.nes`));
   } finally {
@@ -91,26 +98,52 @@ function checkBuild(template, strict) {
 
 function checkModTools() {
   if (spawnSync("da65", ["--version"], { encoding: "utf8" }).error) {
-    say("FAIL", "mod tools", `da65 was not found, so tools/pcart-mod.mjs cannot list a program. ${USE_PCART}`);
+    fail("mod tools", "da65 was not found, so tools/pcart-mod.mjs cannot list a program", USE_PCART);
     return;
   }
   const require = createRequire(import.meta.url);
   try {
     for (const name of ["marked", "mermaid"]) require.resolve(`${name}/package.json`);
   } catch {
-    say("FAIL", "mod tools", `the report's packages are not installed, so tools/pcart-mod.mjs cannot draw diagrams. ${USE_PCART}`);
+    fail("mod tools", "the report's packages are not installed, so tools/pcart-mod.mjs cannot draw diagrams", USE_PCART);
     return;
   }
   say("ok", "mod tools", "da65 and the report's packages, for tools/pcart-mod.mjs");
 }
 
-async function checkBrowserAndSite(url) {
+const benchHasEffects = (page, rom) =>
+  page.evaluate(async (data) => {
+    const bench = await window.pocketcartTest.open(data);
+    const has = typeof bench.fx === "function";
+    bench.close();
+    return has;
+  }, rom.toString("base64"));
+
+async function checkSite(page, url, rom) {
+  let site;
+  try {
+    site = await visitSite(page, url);
+  } catch (e) {
+    if (!(e instanceof SiteError)) throw e;
+    failures++;
+    say("FAIL", "pocketcart", e.message);
+    return;
+  }
+  say("ok", "pocketcart", `${site.url} (build ${site.build}, test interface ${site.version})`);
+  if (!rom) say("note", "effects", "not checked: needs a built ROM");
+  else if (await benchHasEffects(page, rom)) say("ok", "effects", "this PocketCart can test panel effects (Link 3)");
+  else {
+    say("note", "effects", "this PocketCart is older than Link 3, so runs that expect panel effects fail until it is updated. Nothing to do on this machine");
+  }
+}
+
+async function checkBrowserAndSite(url, rom) {
   let tools;
   try {
     tools = await import("./lib/browser.mjs");
   } catch (e) {
     if (e?.code !== "ERR_MODULE_NOT_FOUND") throw e;
-    say("FAIL", "packages", `the browser driver is not installed. ${USE_PCART}`);
+    fail("packages", "the browser driver is not installed", USE_PCART);
     say("note", "browser", "not checked: needs the browser driver");
     say("note", "pocketcart", "not checked: needs a browser");
     return;
@@ -121,7 +154,7 @@ async function checkBrowserAndSite(url) {
     opened = await tools.openBrowser();
   } catch (e) {
     if (!(e instanceof tools.BrowserError)) throw e;
-    say("FAIL", "browser", e.message);
+    fail("browser", e.message, USE_PCART);
     say("note", "pocketcart", "not checked: needs a browser");
     return;
   }
@@ -129,17 +162,7 @@ async function checkBrowserAndSite(url) {
   try {
     say("ok", "browser", `${label}, version ${browser.version()}`);
     const context = await browser.newContext({ serviceWorkers: "block" });
-    const page = await context.newPage();
-    try {
-      await page.goto(url, { waitUntil: "load", timeout: 60000 });
-      await page.waitForFunction(() => typeof window.pocketcartTest?.open === "function", null, { timeout: 30000 });
-    } catch {
-      say("FAIL", "pocketcart", `${url} did not offer the PocketCart test interface. Check the network connection`);
-      return;
-    }
-    const site = await page.evaluate(() => ({ version: window.pocketcartTest.version, build: window.pocketcartTest.build ?? "unknown" }));
-    if (site.version === INTERFACE) say("ok", "pocketcart", `${url} (build ${site.build}, test interface ${site.version})`);
-    else say("FAIL", "pocketcart", `${url} speaks test interface ${site.version}; these tools speak ${INTERFACE}. Update this repo`);
+    await checkSite(await context.newPage(), url, rom);
   } finally {
     await browser.close();
   }
@@ -149,7 +172,7 @@ async function checkBrowserAndSite(url) {
 function checkMesen(roms) {
   const mesen = findMesen();
   if (!mesen) {
-    say("FAIL", "mesen", `not found, so the second opinion and the mod tools' traces cannot run. ${USE_PCART}`);
+    fail("mesen", "not found, so the second opinion and the mod tools' traces cannot run", USE_PCART);
     return;
   }
   if (roms.length === 0) {
@@ -167,8 +190,12 @@ emu.addEventCallback(function() frame = frame + 1 if frame >= 10 then emu.stop(0
       writeFileSync(file, rom);
       const done = runMesen(mesen, file, lua, { seconds: 60 });
       if (done.status === 0) continue;
-      if (done.status === 13) say("FAIL", "mesen", "Mesen plays a ROM but ignores scripted button presses, so its runs would test nothing");
-      else say("FAIL", "mesen", `${mesen} did not play ${template} (${done.error?.message ?? `it stopped with code ${done.status}`})`);
+      const why = done.error?.message ?? `it stopped with code ${done.status}`;
+      const detail =
+        done.status === 13
+          ? "Mesen plays a ROM but ignores scripted button presses, so its runs would test nothing"
+          : `${mesen} did not play ${template} (${why})`;
+      fail("mesen", detail, `run this once more; if it fails again, ${USE_PCART}`);
       return;
     }
     say("ok", "mesen", `${mesen} plays ${roms.map(([template]) => template).join(" and ")} and takes both players' buttons`);
@@ -184,10 +211,10 @@ async function main() {
   let roms = [];
   if (checkCc65()) roms = TEMPLATES.map((name) => [name, checkBuild(name, args.strict)]).filter(([, rom]) => rom);
   else say("note", "build", "not checked: needs cc65");
-  await checkBrowserAndSite(args.url);
+  await checkBrowserAndSite(args.url, roms[0]?.[1]);
   checkMesen(roms);
   checkModTools();
-  if (failures) console.log(`\n${failures} thing${failures === 1 ? "" : "s"} to fix before a game can be built and tested here.`);
+  if (failures) console.log(`\n${failures} thing${failures === 1 ? "" : "s"} to fix before a game can be built and tested here. After a fix, run ./pcart doctor again.`);
   else console.log("\nReady: this machine can build a game and test it on PocketCart.");
   process.exit(failures ? 1 : 0);
 }

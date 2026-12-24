@@ -39,10 +39,11 @@ For each run in `gates.json`:
 | `events` | The Link events the game reported are exactly the list in `expect.events`, in order |
 | `rumble` | The number of rumble requests equals `expect.rumbles` |
 | `haptics` | The haptic cues the game sent match `expect.haptics` exactly: each code as often as stated, and no code that is not listed |
+| `effects` | The panel effects the game sent match `expect.fx` in the same way. Fails when the site is older than Link 3, because it then cannot record them |
 | `sprites` | No screen line ever carried more than 8 sprites (checked every frame). More than 8 means some vanish on a real console |
 | `sound` | A step marked `"sound": true` made sound; one marked `"sound": false` was silent |
 | `picture` | Every screenshot shows at least two colours (not a blank screen) |
-| `repeatable` | Playing the run a second time gives the same pictures, events, rumbles and haptic cues |
+| `repeatable` | Playing the run a second time gives the same pictures, events, rumbles, haptic cues and panel effects |
 | `memory` | The run is the same whether the console's RAM starts as `$FF` in every byte (PocketCart's default), as all zeros or as random bytes, so the game reads nothing it did not set first |
 
 ## What only a person can check
@@ -73,7 +74,7 @@ For each run in `gates.json`:
         { "frames": 2, "hold": ["a"] },
         { "frames": 10, "sound": true }
       ],
-      "expect": { "events": [1, 2, 16], "haptics": { "6": 1 } }
+      "expect": { "events": [1, 2, 16], "haptics": { "6": 1 }, "fx": { "16": 1 } }
     },
     {
       "name": "cheat-endless-time",
@@ -98,6 +99,7 @@ For each run in `gates.json`:
 - A **mash step** presses random buttons: `{ "mash": 7200, "seed": 7, "every": 5 }` plays 7200 frames and picks a new random set of buttons every 5 frames. The same seed always gives the same presses. `"buttons": [...]` limits which buttons are used.
 - `expect.events` lists the Link event codes the run must report, as numbers (16 is `$10`). Late-frame events are counted by `speed` and are not part of this list.
 - `expect.haptics` counts haptic cues: each key is a cue code in decimal, in quotes, and its value is how many times the run must send it. `{}` means the run sends none. Leave the field out where the count does not matter, such as a soak run. The codes are in [POCKETCART-LINK.md](POCKETCART-LINK.md).
+- `expect.fx` counts panel effects, by the same rules. A game that sends none can leave it out.
 - `cheats` lists cheat ids from the game's `game.json` (see [PACKAGE.md](PACKAGE.md)). `pcart-check` switches them on through PocketCart's own cheat engine before the first step, and they stay on for the whole run, in every replay of it.
 - `expect.rumbles`, `expect.maxLag` and `expect.spritesPerLine` are optional.
 
@@ -113,7 +115,7 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 
 ## What the report holds
 
-`test/out/report.json` lists every gate under `gates`, and under `runs` what each run did. The release tools read these fields, which every run has:
+`test/out/report.json` lists every gate under `gates`, and under `runs` what each run did. The release tools read these fields of each run:
 
 | Field | What |
 |---|---|
@@ -121,11 +123,13 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 | `cheats` | The cheats that were on, as `{ "id": "endless-time", "code": ["03F8:01"] }`; empty when there were none |
 | `events`, `haptics` | Every Link event and haptic cue the game sent, as `{ "frame": 118, "code": 6 }` |
 | `rumbles` | Every rumble request, as `{ "frame": 118, "frames": 4 }` |
+| `fx` | Every panel effect, in the same form as a haptic cue. Absent when the site was older than Link 3 |
 
 ## Reading a failure
 
 - `cheats` names the code PocketCart could not read. Compare it with the two forms in [PACKAGE.md](PACKAGE.md).
 - `haptics` shows the expected and the recorded counts, by decimal cue code. No cues at all usually means the game calls `pc_rumble()` or the site's Link is older than version 2.
+- `effects` shows the same for panel effects. "This PocketCart is older than Link 3" is not a fault in the game: nothing was checked, so do not remove `expect.fx`. Wait for the site to be updated, or test against another PocketCart address its owner gives you.
 - `events` shows what was expected and what arrived, as hexadecimal codes. A missing event usually means the scripted presses did not reach the goal: look at the screenshots of the steps before it.
 - `speed` names the first late frame. Open the step that covers that frame and look for the heavy work: too many sprites built in C, a screen-sized loop while the picture is on.
 - `memory` means a variable is read before it is set. Both templates clear all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.
