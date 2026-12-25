@@ -25,7 +25,7 @@ For the ROM file:
 |---|---|
 | `opens` | PocketCart accepts the file as an NES game |
 | `mapper` | The cartridge type is one a template builds: mapper 0 (NROM) or mapper 4 (MMC3) |
-| `size` | The file is no larger than that cartridge allows: 32 KB of program and 8 KB of graphics for mapper 0, 64 KB and 256 KB for mapper 4, plus the header |
+| `size` | The file is no larger than that cartridge allows: 32 KB of program and 8 KB of graphics for mapper 0, 64 KB and 256 KB for mapper 4, plus the header. A ROM with live solids may be up to 1 MiB plus the header |
 | `link` | The ROM carries the PocketCart Link marker |
 | `battery` | The header's battery-save bit matches `expect.battery` (off unless stated) |
 
@@ -40,6 +40,7 @@ For each run in `gates.json`:
 | `rumble` | The number of rumble requests equals `expect.rumbles` |
 | `haptics` | The haptic cues the game sent match `expect.haptics` exactly: each code as often as stated, and no code that is not listed |
 | `effects` | The panel effects the game sent match `expect.fx` in the same way. Fails when the site is older than Link 3, because it then cannot record them |
+| `solids` | Only for a ROM with [live solids](SPRITE-STACKING.md#live-solids): PocketCart could read them, and no solid ever needed more room than its channel has. Fails on a site older than Link 4 |
 | `sprites` | No screen line ever carried more than 8 sprites (checked every frame). More than 8 means some vanish on a real console |
 | `sound` | A step marked `"sound": true` made sound; one marked `"sound": false` was silent |
 | `picture` | Every screenshot shows at least two colours (not a blank screen) |
@@ -133,6 +134,7 @@ Press a button for 2 frames, not 1, and leave 2 free frames between presses of t
 - `haptics` shows the expected and the recorded counts, by decimal cue code. No cues at all usually means the game calls `pc_rumble()` or the site's Link is older than version 2.
 - `effects` shows the same for panel effects. "This PocketCart is older than Link 3" is not a fault in the game: nothing was checked, so do not remove `expect.fx`. Wait for the site to be updated, or test against another PocketCart address its owner gives you.
 - `events` shows what was expected and what arrived, as hexadecimal codes. A missing event usually means the scripted presses did not reach the goal: look at the screenshots of the steps before it.
+- `solids` saying that solids needed more room means a channel has too few tiles, or its box is too small: compare with what the build prints for that model. "Draws none of the game's live solids" means an older PocketCart, or a section it cannot read, such as a background channel in an odd bank.
 - `speed` names the first late frame. Open the step that covers that frame and look for the heavy work: too many sprites built in C, a screen-sized loop while the picture is on.
 - `views` counting 1 means the area never changed: the angle stands still, the area is in the wrong place, or the tile bank is not swapped. A count between 1 and what you asked for usually means the step is too short for a full turn.
 - `memory` means a variable is read before it is set. Both templates clear all RAM at reset, so suspect code that runs before that clear, or the 256 bytes at `$0300` if you changed the runtime.

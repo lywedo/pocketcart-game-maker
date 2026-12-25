@@ -43,7 +43,7 @@ PocketCart reads the `pocketcart-games` repo live. Each time the site opens, it 
 | `shellColor` | The `color` under `shell` in `game.json`; optional; `#RRGGBB` in capitals |
 | `package` | Everything else PocketCart shows, from `game.json` and the pictures; see [PACKAGE.md](PACKAGE.md) |
 
-The list holds at most 200 games and 2 MiB, and each ROM at most 1 MiB plus its header. Do not edit an entry by hand: `release-game` writes it, and `verify-games` checks that it is exactly what `release-game` would write from the game's folder. To change a title or a cover, change `game.json` or `assets/cover.png` and release again.
+The list holds at most 200 games and 2 MiB, and each ROM at most 1 MiB plus its header. Nothing may follow a ROM's tile graphics except a whole, readable section of [live solids](SPRITE-STACKING.md#live-solids). Do not edit an entry by hand: `release-game` writes it, and `verify-games` checks that it is exactly what `release-game` would write from the game's folder. To change a title or a cover, change `game.json` or `assets/cover.png` and release again.
 
 A list may still hold an entry without `package` from before packages, and PocketCart shows that game as a plain ROM. `verify-games` reports it as a problem: add `game.json` and release again.
 

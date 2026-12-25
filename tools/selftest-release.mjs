@@ -66,6 +66,11 @@ const FULL_MANIFEST = {
   effects: { 17: { color: "#3B1E6E", kind: "tint" }, 16: { strength: 1, ms: 600, color: "#FF8A00", kind: "pulse" } },
 };
 
+const LIVE_STACKS = `import { solid } from "../tools/stack-shapes.mjs";
+const box = solid(10, 10, 10).box(0, 10, 10, 10, "a");
+export default { live: { channels: { box: { slot: 2, tiles: 24 } }, models: [{ name: "box", solid: box, inks: { a: [1, 2, 3] } }] } };
+`;
+
 let failures = 0;
 let count = 0;
 
@@ -587,6 +592,37 @@ try {
       status: 1,
       says: [`${BANKED_ID}: not rebuilt`, "cfg/nrom256.cfg", "tools/build.mjs"],
     });
+  });
+
+  console.log("live solids behind the tile graphics");
+  const bankedRelease = join(banked, "release", `${BANKED_ID}.nes`);
+  writeFileSync(stacks, LIVE_STACKS);
+  const solidRom = built(banked);
+  passReport(sha(solidRom), FX_RUNS, bankedReport);
+  step("releases a game that brings live solids", RELEASE, [banked], { says: [`Updated ${BANKED_ID}`] }, () =>
+    readFileSync(bankedRelease).equals(solidRom) && solidRom.includes("PCART-SOLID-1") ? [] : ["release/ does not hold the ROM with its solids"],
+  );
+  step("passes a repo with live solids, rebuilding", VERIFY, [repo, "--trust-build-files"], { says: ["All checks pass."] });
+  const tail = solidRom.indexOf("PCART-SOLID-1");
+  const patched = (at, value) => {
+    const bytes = Buffer.from(solidRom);
+    bytes[at] = value;
+    return bytes;
+  };
+  const refusesTail = (name, path, bytes, says) =>
+    catches(name, [path], () => writeFileSync(path, bytes), [says]);
+  const damaged = "the live solids behind the tile graphics are damaged";
+  refusesTail("catches solids cut short", bankedRelease, solidRom.subarray(0, -1), `${damaged}: they say`);
+  refusesTail("catches bytes after the solids", bankedRelease, Buffer.concat([solidRom, Buffer.alloc(1)]), `${damaged}: they say`);
+  refusesTail("catches solids of an unknown kind of channel", bankedRelease, patched(tail + 20, 9), "a channel is empty or of an unknown kind");
+  refusesTail("catches a spoiled solids marker", bankedRelease, patched(tail, 0), "and they are not live solids");
+  refusesTail("catches unexpected bytes behind a plain ROM", released, Buffer.concat([rom, Buffer.alloc(100, 1)]), "100 bytes follow the ROM data");
+  refusesTail("catches a file over 1 MiB", released, Buffer.concat([rom, Buffer.alloc(1048576)]), "PocketCart takes a published game of up to 1048592");
+  const bankedScript = join(banked, "tools", "build.mjs");
+  kept([bankedScript, bankedReport, list], () => {
+    appendFileSync(bankedScript, '\nif (!clean) appendFileSync(join(ROOT, "build", `${GAME}.nes`), "junk");\n');
+    passReport(sha(Buffer.concat([solidRom, Buffer.from("junk")])), FX_RUNS, bankedReport);
+    step("will not release a ROM with an unexpected tail", RELEASE, [banked], { status: 1, says: [`${damaged}: they say`] });
   });
   rmSync(banked, { recursive: true });
 

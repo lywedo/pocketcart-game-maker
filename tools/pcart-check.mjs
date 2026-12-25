@@ -16,6 +16,9 @@ const MAPPERS = {
   0: { name: "NROM", maxSize: HEADER + 32768 + 8192 },
   4: { name: "MMC3", maxSize: HEADER + 65536 + 262144 },
 };
+const SOLIDS_MARKER = "PCART-SOLID-1";
+// PocketCart takes a published game of up to 1 MiB and its header.
+const LARGEST_FILE = HEADER + 1048576;
 const USAGE = "usage: pcart-check.mjs <game-folder> [--url <address>] [--out <folder>] [--only <run>]";
 const PARTIAL = 3;
 const BENCH_NEEDS = ["haptics", "cheats"];
@@ -48,7 +51,7 @@ function parseArgs(argv) {
 // Runs inside the PocketCart page, so it can use nothing from this file.
 async function playOnPocketCart({ rom, options, steps, cheats }) {
   const bench = await window.pocketcartTest.open(rom, options);
-  const out = { link: bench.link, unread: [], steps: [], events: [], rumbles: [], haptics: [], fx: null, crashed: null };
+  const out = { link: bench.link, unread: [], steps: [], events: [], rumbles: [], haptics: [], fx: null, solids: null, crashed: null };
   if (cheats.length) out.unread = await bench.cheats(cheats);
   if (out.unread.length) {
     bench.close();
@@ -98,6 +101,7 @@ async function playOnPocketCart({ rom, options, steps, cheats }) {
   out.rumbles = bench.rumbles();
   out.haptics = bench.haptics();
   if (typeof bench.fx === "function") out.fx = bench.fx();
+  if (typeof bench.solids === "function") out.solids = bench.solids();
   bench.close();
   return out;
 }
@@ -149,7 +153,13 @@ function effectsVerdict(expected, sent, site) {
   return { ok, detail: ok ? `panel effects ${got}` : `expected panel effects ${countsText(expected)}; got ${got}` };
 }
 
-function judgeRun(run, cheats, base, again, fills, site) {
+function solidsVerdict(solids, site) {
+  if (!solids) return { ok: false, detail: `this PocketCart draws none of the game's live solids: it is older than Link 4, or cannot read them (${site.url}, build ${site.build})` };
+  const { drawn, over } = solids;
+  return { ok: over === 0, detail: over ? `${over} times a live solid needed more room than its channel has` : `${drawn} pictures of live solids, all within their channels` };
+}
+
+function judgeRun(run, cheats, base, again, fills, site, bringsSolids) {
   const gates = [];
   const add = (gate, ok, detail) => gates.push({ run: run.name, gate, ok, detail });
   const expect = run.expect ?? {};
@@ -186,6 +196,11 @@ function judgeRun(run, cheats, base, again, fills, site) {
     add("effects", ok, detail);
   }
 
+  if (bringsSolids) {
+    const { ok, detail } = solidsVerdict(base.solids, site);
+    add("solids", ok, detail);
+  }
+
   const limit = expect.spritesPerLine ?? SPRITES_PER_LINE;
   const worst = Math.max(...base.steps.map((s) => s.spritesPerLine));
   add("sprites", worst <= limit, `at most ${worst} sprites on one line (limit ${limit})`);
@@ -210,7 +225,7 @@ function judgeRun(run, cheats, base, again, fills, site) {
   return gates;
 }
 
-function judgeRom(report, expect) {
+function judgeRom(report, expect, bringsSolids) {
   const gates = [];
   const add = (gate, ok, detail) => gates.push({ run: "rom", gate, ok, detail });
   const opens = report.ok && report.platform === "nes";
@@ -218,7 +233,8 @@ function judgeRom(report, expect) {
   if (!opens) return gates;
   const mapper = MAPPERS[report.mapper];
   add("mapper", mapper !== undefined, mapper ? `mapper ${report.mapper} (${mapper.name})` : `mapper ${report.mapper} is not one this skill builds for`);
-  if (mapper) add("size", report.size <= mapper.maxSize, `${report.size} bytes (limit ${mapper.maxSize})`);
+  const limit = bringsSolids ? LARGEST_FILE : mapper?.maxSize;
+  if (mapper) add("size", report.size <= limit, `${report.size} bytes (limit ${limit})`);
   add("link", report.link, report.link ? "carries the PocketCart Link marker" : "the PocketCart Link marker is missing");
   const battery = expect?.battery ?? false;
   add("battery", report.battery === battery, `battery save ${report.battery ? "on" : "off"} (expected ${battery ? "on" : "off"})`);
@@ -235,7 +251,9 @@ async function main() {
   }
   const romPath = join(folder, gates.rom);
   if (!existsSync(romPath)) fail(`${shown(romPath)} is missing; build the game first: node ${shown(join(folder, "tools", "build.mjs"))}`);
-  const rom = readFileSync(romPath).toString("base64");
+  const file = readFileSync(romPath);
+  const bringsSolids = file.includes(SOLIDS_MARKER);
+  const rom = file.toString("base64");
   const outDir = resolve(args.out ?? join(folder, "test", "out"));
   mkdirSync(outDir, { recursive: true });
 
@@ -249,7 +267,7 @@ async function main() {
 
     report = await page.evaluate((data) => window.pocketcartTest.inspect(data), rom);
     console.log(`ROM ${gates.rom}: ${report.size} bytes, sha256 ${report.sha256}`);
-    results.push(...judgeRom(report, gates.expect));
+    results.push(...judgeRom(report, gates.expect, bringsSolids));
 
     if (results.every((g) => g.ok)) {
       const chosen = gates.runs.filter((run) => !args.only || run.name === args.only);
@@ -270,7 +288,7 @@ async function main() {
           { label: "all zero", result: await play({ ramFill: 0 }) },
           { label: "random", result: await play({ ramFill: "random", seed: RANDOM_RAM_SEED }) },
         ];
-        results.push(...judgeRun(run, cheats, base, again, fills, site));
+        results.push(...judgeRun(run, cheats, base, again, fills, site, bringsSolids));
         const shots = [];
         base.steps.forEach((step, i) => {
           const name = run.steps[i].shot;

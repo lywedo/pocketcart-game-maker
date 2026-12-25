@@ -24,7 +24,7 @@ Read these before you make a game:
 6. [docs/PACKAGE.md](docs/PACKAGE.md): what a released game carries besides its ROM: cover, English and Chinese text, controls, authors, cartridge look, cheats, haptic patterns and panel effects. Read it before stage 3, because the cheats, cues and effects are built into the game.
 7. [docs/RELEASING.md](docs/RELEASING.md), before stage 8 or before reviewing someone's pull request to the games repo.
 
-Read [docs/SPRITE-STACKING.md](docs/SPRITE-STACKING.md) as soon as someone wants depth: "make it look 3D", "3D lanterns", "objects that turn", "a street with perspective", 立体, 伪3D. It gives turning objects, posts that lean with the camera and buildings that turn in the background, all inside the console's limits.
+Read [docs/SPRITE-STACKING.md](docs/SPRITE-STACKING.md) as soon as someone wants depth: "make it look 3D", "3D lanterns", "objects that turn", "a street with perspective", 立体, 伪3D. It gives turning objects, posts that lean with the camera and buildings that turn in the background, all inside the console's limits. On PocketCart objects can also be [live](docs/SPRITE-STACKING.md#live-solids), turning to any angle; other emulators then show the ready-made art, so make that too.
 
 ## Talking with the person
 
@@ -70,7 +70,7 @@ Pick one yourself when you write the spec.
 |---|---|
 | `docs/` | The workflow, the gates, the hardware rules, objects that look 3D, the originality rules, the game package and the two PocketCart interfaces |
 | `template/nes-nrom/`, `template/nes-mmc3/` | The starting points for every game. Improve them here when a fix would help all games; a fix to code both share goes in both |
-| `template/nes-mmc3/examples/stack/` | A small demo of stacked objects. `new-game` leaves it out |
+| `template/nes-mmc3/examples/stack/`, `examples/solids/` | Small demos of stacked and live objects. `new-game` leaves them out |
 | `tools/` | `doctor.mjs`, `new-game.mjs`, `pcart-check.mjs`, `pcart-portable.mjs`, `make-cover.mjs`, `release-game.mjs`, `verify-games.mjs` for making; `pcart-mod.mjs` for changing |
 | The games folder | One folder per game you make, with its full source, spec, provenance, `game.json`, cover and test report. By default this is `../pocketcart-games/games/` |
 | The mods folder | One private folder per game you change: the person's file, the analysis, the changes and the patch. By default this is `../pocketcart-mods/`. It is not a repo and is never published |

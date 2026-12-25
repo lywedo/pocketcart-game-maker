@@ -12,6 +12,7 @@ The game in `src/main.c` is a placeholder: walk to three stars, press A on each.
 node tools/build.mjs                  # build/pocketcart-template.nes
 node tools/build.mjs clean            # removes build/
 node tools/build.mjs example stack    # examples/stack/build/stack.nes, in the template only
+node tools/build.mjs example solids   # examples/solids/build/solids.nes, the same
 ```
 
 Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker](https://github.com/lywedo/pocketcart-game-maker) has both: put its `pcart` script in front of each command. The ROM's file name is `GAME` at the top of `tools/build.mjs`.
@@ -36,9 +37,11 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `tools/pack-screen.mjs` | Packs a screen for `pc_far_screen()`; its first lines describe the format |
 | `tools/make-art.mjs` | Redraws the template's own art; a real game brings its own |
 | `tools/stack-shapes.mjs`, `tools/stack-draw.mjs`, `tools/stack-bake.mjs` | Turn the slices in a game's `art/stacks.mjs` into tiles and sprite lists during the build |
+| `tools/solid-pack.mjs` | Packs the live solids of `art/stacks.mjs` behind the tile graphics |
 | `tools/stack-preview.mjs` | Draws every view of the stacked objects into `build/stacks/` |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
 | `examples/stack/` | A street with lanterns that turn, posts that lean and a town that turns behind them. A new game does not get it |
+| `examples/solids/` | A yard where a cart, a robot, a crate and a beast turn to any angle on PocketCart. A new game does not get it |
 
 ## Objects that look 3D
 
@@ -55,6 +58,8 @@ stk_lean = 0;
 stk_view = STK_LANTERN_VIEW(angle);
 stk_draw(stk_lantern);
 ```
+
+On PocketCart an object can also be live, drawn from any side while the game runs: add `live` to the same file and draw it with `solid_draw()` when `solid_ready()`.
 
 In pocketcart-game-maker, `docs/SPRITE-STACKING.md` has the shapes, the options, the costs and a whole example.
 

@@ -17,6 +17,7 @@ import {
   textProblem,
 } from "./package.mjs";
 import { hashes } from "./project.mjs";
+import { checkTail } from "./solids.mjs";
 import { PLACEHOLDER, templateFolder, templateOf } from "./template.mjs";
 
 export const LIST = "games.json";
@@ -137,7 +138,9 @@ export const listSizeProblems = (bytes) =>
 
 /** The facts games.json records about a ROM, read from its bytes. */
 export function romFacts(bytes) {
+  if (bytes.length > MAX_ROM_BYTES) throw new RomError(`it is ${bytes.length} bytes; PocketCart takes a published game of up to ${MAX_ROM_BYTES}`);
   const rom = readRom(bytes);
+  checkTail(bytes, rom);
   const { size, sha256, crc32 } = hashes(bytes);
   return { size, sha256, crc32, mapper: rom.mapper, battery: rom.battery };
 }

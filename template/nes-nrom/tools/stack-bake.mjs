@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { pngToChr } from "./png2chr.mjs";
+import { liveExports, liveHeader, liveSheets, liveSource, readLive } from "./solid-pack.mjs";
 import { FULL_TURN, drawSolid, isTone } from "./stack-draw.mjs";
 import { StackError } from "./stack-shapes.mjs";
 
@@ -370,9 +371,10 @@ export async function bakeStacks(root) {
   const banked = existsSync(join(root, "assets", "chr"));
   const { default: source } = await import(pathToFileURL(path));
   const { sprites = [], backs = [], table, segment = "RODATA" } = source ?? {};
-  check(sprites.length + backs.length > 0, `${STACKS} has no sprites and no backs`);
+  const live = readLive(source?.live);
+  check(live || sprites.length + backs.length > 0, `${STACKS} has no sprites, no backs and nothing live`);
   check(banked || backs.length === 0, "a turning background needs tile banks: use the nes-mmc3 template");
-  check(banked || (Number.isInteger(table?.first) && Number.isInteger(table?.tiles) && table.first + table.tiles <= 256), `${STACKS} needs table: { first, tiles }, the sprite tiles the stacks may use`);
+  check(banked || !sprites.length || (Number.isInteger(table?.first) && Number.isInteger(table?.tiles) && table.first + table.tiles <= 256), `${STACKS} needs table: { first, tiles }, the sprite tiles the stacks may use`);
   const names = [...sprites, ...backs].map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   check(twice === undefined, `two stacks are named ${twice}`);
@@ -380,27 +382,33 @@ export async function bakeStacks(root) {
   const bakedSprites = sprites.map(bakeSprite);
   const bakedBacks = backs.map((set) => bakeBack(set, root));
   const { banks, problems: full } = packBanks(bakedSprites, banked ? null : table);
-  const problems = [...bakedSprites, ...bakedBacks].flatMap((made) => made.problems).concat(full);
-  return { sprites: bakedSprites, backs: bakedBacks, banks, problems, table: banked ? null : table, segment };
+  const problems = [...bakedSprites, ...bakedBacks].flatMap((made) => made.problems).concat(full, live?.problems ?? []);
+  return { sprites: bakedSprites, backs: bakedBacks, banks, problems, table: banked ? null : table, banked, segment, live };
 }
 
-export function stackSheets({ banks, backs }) {
+export function stackSheets({ banks, backs, live }) {
   const of = (name, bytes) => ({ name, bytes });
   return [
+    ...(live ? liveSheets(live) : []),
     ...[...banks].map(([name, { pools }]) => of(`spr-stack-${name}`, Buffer.concat(pools.map((pool) => poolBytes(pool, BANK_TILES))))),
     ...backs.map((set) => of(`bg-stack-${set.name}`, set.bytes)),
   ];
 }
 
 /** Puts the baked tiles into a sprite sheet's own tiles, where art/stacks.mjs says they go. */
-export function placeTiles({ banks, table }, tiles, where) {
+export function placeTiles({ banks, table, sprites }, tiles, where) {
+  if (!sprites.length) return;
   const room = tiles.subarray(table.first * TILE_BYTES, (table.first + table.tiles) * TILE_BYTES);
   check(!room.some(Boolean), `${where}: tiles ${table.first} to ${table.first + table.tiles - 1} must be empty; the stacks go there`);
   poolBytes(banks.get("all").pools[0], table.tiles).copy(room);
 }
 
-export function stackSource({ sprites, backs, banks, table, segment }) {
-  const exports = [...sprites.map(({ name }) => `_stk_${symbol(name)}`), ...backs.flatMap((set) => set.objects.map(({ name }) => `_stk_${symbol(set.name)}_${symbol(name)}`))];
+export function stackSource({ sprites, backs, banks, table, banked, segment, live }) {
+  const exports = [
+    ...sprites.map(({ name }) => `_stk_${symbol(name)}`),
+    ...backs.flatMap((set) => set.objects.map(({ name }) => `_stk_${symbol(set.name)}_${symbol(name)}`)),
+    ...(live ? liveExports(live) : []),
+  ];
   const maps = backs.flatMap((set) =>
     set.objects.map(({ name, columns, map }) => {
       const rows = Array.from({ length: map.length / columns }, (_, row) => bytesLine(map.slice(row * columns, (row + 1) * columns)));
@@ -408,16 +416,17 @@ export function stackSource({ sprites, backs, banks, table, segment }) {
     }),
   );
   return [
-    ...(table ? [] : ['.include "chr.inc"']),
-    `.export ${exports.join(", ")}`,
+    ...(banked ? ['.include "chr.inc"'] : []),
+    ...exports.map((name) => `.export ${name}`),
     `.segment "${segment}"`,
     ...sprites.map((sprite) => spriteSource(sprite, banks, table)),
     ...maps,
+    ...(live ? [liveSource(live)] : []),
     "",
   ].join("\n");
 }
 
-export function stackHeader({ sprites, backs }) {
+export function stackHeader({ sprites, backs, live }) {
   const maps = backs.flatMap((set) => [
     `#define STK_${constant(set.name)}_FRAMES ${set.frames}`,
     ...set.objects.flatMap(({ name, columns, lines }) => {
@@ -425,7 +434,7 @@ export function stackHeader({ sprites, backs }) {
       return [`extern const unsigned char stk_${id}[];`, `#define STK_${id.toUpperCase()}_COLUMNS ${columns}`, `#define STK_${id.toUpperCase()}_ROWS ${lines}`];
     }),
   ]);
-  return ["#ifndef STACKS_H", "#define STACKS_H", ...sprites.map(spriteHeader), ...maps, "#endif", ""].join("\n");
+  return ["#ifndef STACKS_H", "#define STACKS_H", ...sprites.map(spriteHeader), ...maps, ...(live ? [liveHeader(live)] : []), "#endif", ""].join("\n");
 }
 
 export function stackSummary({ sprites, backs }) {

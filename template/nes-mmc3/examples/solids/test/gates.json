@@ -1,0 +1,46 @@
+{
+  "interface": 1,
+  "rom": "build/solids.nes",
+  "expect": { "battery": false },
+  "runs": [
+    {
+      "name": "by-itself",
+      "steps": [
+        { "frames": 60, "shot": "start", "sound": false },
+        { "frames": 60, "shot": "cart-turned" },
+        { "frames": 600, "shot": "round-again" }
+      ],
+      "expect": { "events": [1], "rumbles": 0, "haptics": {}, "fx": {} }
+    },
+    {
+      "name": "any-angle",
+      "steps": [
+        { "frames": 20 },
+        { "frames": 128, "views": { "area": [72, 150, 32, 44], "least": 60 }, "shot": "cart-every-angle" },
+        { "frames": 128, "views": { "area": [96, 32, 64, 64], "least": 60 }, "shot": "beast-every-angle" },
+        { "frames": 128, "views": { "area": [192, 56, 32, 32], "least": 60 }, "shot": "crate-tumbles" }
+      ],
+      "expect": { "events": [1], "rumbles": 0, "haptics": {}, "fx": {} }
+    },
+    {
+      "name": "drive",
+      "steps": [
+        { "frames": 30 },
+        { "frames": 60, "hold": ["right"], "shot": "right" },
+        { "frames": 12, "hold": ["up", "a"], "shot": "hop" },
+        { "frames": 40, "hold": ["b"], "shot": "breaking" },
+        { "frames": 40, "shot": "broken" },
+        { "frames": 70, "hold": ["b"], "shot": "whole-again" }
+      ],
+      "expect": { "events": [1, 2], "rumbles": 0, "haptics": {}, "fx": {} }
+    },
+    {
+      "name": "soak",
+      "steps": [
+        { "frames": 60 },
+        { "mash": 3600, "seed": 11, "every": 40, "buttons": ["up", "down", "left", "right", "a", "b"] }
+      ],
+      "expect": { "rumbles": 0 }
+    }
+  ]
+}

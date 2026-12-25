@@ -9,6 +9,17 @@
 .ifdef STK_BANKED
 .import _pc_chr_slot
 .endif
+.ifdef STK_LIVE
+.export _solid_draw, _solid_ready
+.importzp _pc_link
+
+LINK_CAPS     = $4103
+CAP_SOLIDS    = $10
+SOLID_VERSION = 4
+SOLID_BANK    = $4110           ; read: the tile bank and the sprite slot of the channel last chosen
+SOLID_SLOT    = $4111
+SOLID_LIST    = $4200
+.endif
 
 ; An object, as tools/stack-bake.mjs writes it: these six bytes, then bank, address low and high for each view.
 H_SLOT  = 0
@@ -76,6 +87,36 @@ sprite:
     beq sprite
 .endmacro
 
+.ifdef STK_LIVE
+; void __fastcall__ solid_draw(const unsigned char *solid): the chip answers with a list like those in the ROM
+_solid_draw:
+    sta object
+    stx object+1
+.ifdef STK_BANKED
+    ldx SOLID_SLOT
+    lda SOLID_BANK
+    sta _pc_chr_slot,x
+.endif
+    lda #<SOLID_LIST
+    sta view
+    lda #>SOLID_LIST
+    sta view+1
+    ldy #0
+    jmp listed
+
+; unsigned char solid_ready(void)
+_solid_ready:
+    ldx #0
+    lda _pc_link
+    cmp #SOLID_VERSION
+    lda #0
+    bcc @none
+    lda LINK_CAPS
+    and #CAP_SOLIDS
+@none:
+    rts
+.endif
+
 ; void __fastcall__ stk_draw(const unsigned char *object)
 _stk_draw:
     sta object
@@ -102,6 +143,7 @@ _stk_draw:
     lda part
     sta _pc_chr_slot,x
 .endif
+listed:
     lda pc_oam_left
     sec
     sbc (view),y

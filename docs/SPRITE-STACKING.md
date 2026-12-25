@@ -2,7 +2,7 @@
 
 Use this when someone wants a lantern that turns, posts that lean as you walk past, or a town with depth, on a console that draws flat 8 by 8 tiles.
 
-You describe an object as a pile of thin slices, like a stack of cut paper. A tool in the build looks at the pile from the front and a little above, lights it from the left, and draws it from every side you ask for. The console never turns anything: it shows one ready picture after another. An NES could not draw the pile itself: every slice would need its own sprites on the same lines, and a line shows only 8.
+You describe an object as a pile of thin slices, like a stack of cut paper. A tool in the build looks at the pile from the front and a little above, lights it from the left, and draws it from every side you ask for. The console never turns anything: it shows one ready picture after another. An NES could not draw the pile itself: every slice would need its own sprites on the same lines, and a line shows only 8. On PocketCart only, a game can also have the pile drawn [live](#live-solids), from any side.
 
 The idea of stacking slices in a small, friendly 2D engine is shown well by [ply2d](https://github.com/danielwh2/ply2d) by Daniel White (MIT licence), which inspired this. The code, the shapes and the art here are our own.
 
@@ -179,6 +179,140 @@ Measured in Mesen on `nes-mmc3`, in processor cycles, without the lines of C tha
 | Sign, 8 frames | 17 in each 2 KB bank | none | 20 | none |
 
 The routine takes 494 bytes of program and 7 of zero page. The busiest frame of the demo spends 7,806 cycles on eleven calls and has 6 sprites on its fullest line.
+
+## Live solids
+
+Everything above is baked: the build draws every view and the ROM holds the pictures. On PocketCart a game can also go **live**: the ROM carries the slices themselves, and PocketCart's helper chip draws the object from any side, while the game runs, into ordinary tiles. See [POCKETCART-LINK.md](POCKETCART-LINK.md) for the registers. Both templates can do it.
+
+```sh
+./pcart node template/nes-mmc3/tools/build.mjs example solids   # template/nes-mmc3/examples/solids/build/solids.nes
+```
+
+### Bake or go live
+
+| | Baked | Live |
+|---|---|---|
+| Works | Everywhere, on a real console too | Only on PocketCart |
+| Angles | The views you asked for | 256 each of yaw, tip and roll, plus size, squash, light and crumbling |
+| ROM | Tiles for every view | The slices only, behind the tile graphics: 302 bytes for the mailbox below |
+| Tiles | All views at once | Room for one view in each channel |
+
+Other emulators do not have the chip, so a live object still needs art for them: baked views, or the flat art you have already. Gameplay must be the same with and without it.
+
+### The `live` format
+
+`live`, beside `sprites` in `art/stacks.mjs`, has `channels` (where the tiles go) and `models` (what can be drawn). A game may have `live` only.
+
+A **channel** shows one solid at a time. Objects that look exactly alike can share one. A name per channel, up to 32:
+
+| Channel option | Meaning | Unless you say |
+|---|---|---|
+| `slot` | A sprite channel: sprite slot 2 to 5 | needed for sprites |
+| `first`, `tiles` | Its first tile in the slot and how many it has, within 64 | `first` 0; `tiles` needed |
+| `box`, `stand` | A background channel: its size in tiles `[across, down]`, and the pixel of the box where the solid stands | `stand` is the middle of the bottom edge |
+| `part` | A background box that shows only part of its solid on purpose. Then what it cuts off does not fail the `solids` gate | false |
+| `sheet`, `page`, `pages` | The tile sheet it writes into, and which 1 KB of it. A background channel may have a list of sheets, and writes the same picture into each | see below; `page` 0 |
+| `replaces` | It may write over tiles that are in use | false |
+
+- A sprite channel may only take empty tiles, unless it says `replaces: true`. Then nothing on PocketCart may still show the art it writes over. The original tiles come back on reset.
+- `nes-mmc3`: without `sheet`, a sprite channel gets a bank of its own, `spr-live-<slot>`.
+- `nes-nrom`: a sprite channel writes into `assets/sprites.png`: slot 2 is its first 64 tiles, slot 5 its last. Leave `sheet` and `page` out. A background channel says `sheet: "bg"`, with `page` 0 or 2.
+- A background channel writes `box` tiles from `first` (0 to 127), row by row. Colour 0 of the solid keeps the sheet's own pixels. In `nes-mmc3` the page must be an even bank of the whole tile area, and `pages: [0, 2]` writes the same picture into several banks, for an animated band.
+- A solid that crosses a bank split takes one channel for each side of it, each with `part: true` and its own `stand`. Give them the same model and angles, and PocketCart draws the picture once.
+
+A **model** is a solid with its look:
+
+| Model option | Meaning | Unless you say |
+|---|---|---|
+| `name` | Gives `SOLID_<NAME>` and `solid_<name>` | needed |
+| `solid` or `poses` | One solid, or a list of them: walk steps, open and closed, damage | needed |
+| `inks`, `round`, `tilt`, `rise`, `light`, `outline`, `seams`, `shadows`, `hang` | As for a sprite, at most 14 inks. `outline` is a colour from 1 to 3 | as for a sprite |
+| `second` | The letters that take a second palette | none |
+| `pivot` | The height in slices that tip and roll turn about | half way up |
+| `size` | `[smallest, largest]` you will ask for, 16 to 255, where 128 is as made | `[128, 128]` |
+| `tumbles` | You will tip or roll it: the build measures it that way | false |
+| `most` | A budget: `sprites`, sprites on a `line`, `box` `[across, down]` in pixels | none |
+| `colours`, `colours2` | Three NES colours each, for the preview | greys |
+
+A model cannot have the name of a register or a function in `stack.h`, such as `size`, `yaw`, `light`, `ready` or `draw`: the build stops, because the generated names would collide.
+
+### A whole example
+
+For `nes-nrom`: a mailbox that turns live, with eight baked views for other emulators. `art/stacks.mjs`:
+
+```js
+import { solid } from "../tools/stack-shapes.mjs";
+
+const mailbox = solid(12, 12, 20)
+  .box(0, 11, 2, 2, "p")
+  .front(11, ["..rrrr..", ".rrrrrr.", "rrrrrrrr", "rkkkkkkr", "rrrrrrrr", "rrwwwwrr", "rrrrrrrr"], 12)
+  .box(13, 6, 1, 2, "w", { x: 4.5, y: -2 });
+const inks = { r: [1, 2, 3], p: [1, 2, 2], k: 1, w: 3 };
+
+export default {
+  table: { first: 64, tiles: 64 },                 // nes-nrom only: room for the ready-made views
+  sprites: [{ name: "mailbox", solid: mailbox, views: 8, slot: 3, inks, round: "r", most: { tiles: 40, sprites: 7, line: 3, box: [24, 32] } }],
+  live: {
+    channels: { mailbox: { slot: 4, tiles: 24 } }, // 24 tiles of sprite slot 4
+    models: [{ name: "mailbox", solid: mailbox, inks, round: "r", colours: [0x06, 0x16, 0x26], most: { sprites: 16, line: 4 } }],
+  },
+};
+```
+
+`src/main.c`:
+
+```c
+#include "stack.h"
+#include "stacks.h"
+
+static const unsigned char palette[32] = {
+    0x0f, 0x00, 0x10, 0x30,  0x0f, 0x00, 0x10, 0x30,  0x0f, 0x00, 0x10, 0x30,  0x0f, 0x00, 0x10, 0x30,
+    0x0f, 0x06, 0x16, 0x26,  0x0f, 0x00, 0x10, 0x30,  0x0f, 0x00, 0x10, 0x30,  0x0f, 0x00, 0x10, 0x30,
+};
+
+static unsigned char live, angle;
+
+void main(void) {
+    live = solid_ready();                  /* ask once */
+    pc_palette(palette);
+    stk_x = 128;
+    stk_y = 120;
+    stk_attr = 0;
+    stk_lean = 0;
+    pc_screen_on();
+    for (;;) {
+        ++angle;
+        pc_oam_begin();
+        if (live) {
+            SOLID_CHANNEL = LIVE_MAILBOX;  /* the channel first */
+            SOLID_MODEL = SOLID_MAILBOX;   /* then the model: everything else is neutral again */
+            SOLID_YAW = angle;             /* then whatever is not neutral */
+            solid_draw(solid_mailbox);
+        } else {
+            stk_view = STK_MAILBOX_VIEW(angle);
+            stk_draw(stk_mailbox);
+        }
+        pc_frame();
+    }
+}
+```
+
+The other registers in `stack.h` are `SOLID_POSE`, `SOLID_TIP`, `SOLID_ROLL`, `SOLID_SIZE`, `SOLID_TALL`, `SOLID_LIGHT`, `SOLID_SHADE`, `SOLID_CRUMBLE` and `SOLID_LAYER`. For six colours, draw a model that has `second` twice, in two channels, with `LAYER_FIRST` in one palette and `LAYER_SECOND` in another.
+
+A background channel needs no `solid_draw`: put its tiles on the screen once, then write the channel, the model and the pose on every frame.
+
+`stack-preview.mjs` draws eight turns of every pose into `build/stacks/live-<name>.png`. It is close to what PocketCart draws, not the same pixel for pixel.
+
+### Budgets and speed
+
+- A channel's tiles are its limit while the game runs. Sprites or pixels that do not fit are left out, and the `solids` gate of [pcart-check](GATES.md) fails.
+- The build prints what each model takes at most, over all poses, at its largest `size`, through a full turn (with `tumbles`, 96 ways of tipping and rolling). It does not measure `SOLID_TALL`, so leave room for a squash or stretch.
+- The 8 sprites on a line still hold, for everything that stands side by side.
+- Each new picture costs PocketCart 0.1 to 0.6 ms for a solid of up to about 32 pixels, and 3 to 4 ms for one of 80. A slow phone takes about four times as long, and a frame lasts 16.7 ms. The same model, pose and angles again are free.
+- So for a crowd, round yaw to multiples of 4. Give a large solid a new angle at most every second frame, and let two large ones take turns.
+- Turn a large solid in steady steps. PocketCart draws its next few angles ahead of time, but only while each step is like the last.
+- Let one register change at a time on a large solid. Yaw alone repeats after a turn; yaw with a moving light, shade or roll never does. Make a glow with the palette. A solid that looks the same from both sides repeats after half a turn: use `yaw & 127`.
+- On the console's side, `solid_draw` is the routine of `stk_draw` reading a list from the chip, and it obeys `stk_lean` too, so set it.
 
 ## Slices that read well when they are small
 

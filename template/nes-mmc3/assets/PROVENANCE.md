@@ -13,5 +13,9 @@
 | `examples/stack/art/` | Slices and scenery of the demo | Claude (Anthropic), 2026-12-25 | Drawn as text and formulas | Original; font as above |
 | `examples/stack/assets/chr/bg-demo.png`, `examples/stack/src/scene.s` | Tile sheet and packed scene | Script, by Claude (Anthropic), 2026-12-25 | Drawn in `examples/stack/art/make-scene.mjs` | Original; font as above |
 | `examples/stack/src/main.c`, `examples/stack/test/` | Code and text | Claude (Anthropic), directed by lywedo, 2026-12-25 | Written as text | Original |
+| `tools/solid-pack.mjs` | Code | Claude (Anthropic), directed by lywedo, 2026-12-26 | Written as text | Original |
+| `examples/solids/art/` | Slices and scenery of the demo | Claude (Anthropic), 2026-12-26 | Drawn as text and formulas | Original; font as above |
+| `examples/solids/assets/chr/bg-yard.png`, `examples/solids/src/scene.s` | Tile sheet and packed scene | Script, by Claude (Anthropic), 2026-12-26 | Drawn in `examples/solids/art/make-scene.mjs` | Original; font as above |
+| `examples/solids/src/main.c`, `examples/solids/test/` | Code and text | Claude (Anthropic), directed by lywedo, 2026-12-26 | Written as text | Original |
 
 A game started from this template replaces the tile sheets, the scene, the cover and this table with its own.

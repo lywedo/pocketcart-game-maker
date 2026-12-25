@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 lywedo. PolyForm Noncommercial License 1.0.0; see LICENSE.md.
-// Tries the stacked objects of both templates: good ones build and draw where they should, bad ones stop the build.
+// Tries stacked and live solids in both templates: good ones build and draw where they should, bad ones stop the build.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { solid } from "../template/nes-mmc3/tools/stack-shapes.mjs";
 import { GatesError, checkSteps } from "./lib/gates.mjs";
+import { RomError, readRom } from "./lib/ines.mjs";
 import { MESEN_MISSING, findMesen, runMesen } from "./lib/mesen.mjs";
+import { SOLIDS_MARKER, readSolids } from "./lib/solids.mjs";
 
 const NEW_GAME = join(dirname(fileURLToPath(import.meta.url)), "new-game.mjs");
 const SHAPES = `import { solid } from "../tools/stack-shapes.mjs";
@@ -89,6 +92,31 @@ void main(void) {
     }
 }
 `;
+// The same solid as `box` above, to compare with what comes back out of the ROM.
+const PACKED_BOX = solid(16, 16, 20).box(0, 20, 12, 6, "a").box(8, 4, 4, 1, "b", { y: 4 });
+const LIVE_SHEETS = {
+  "nes-nrom": { wall: 'sheet: "bg", page: 2', part: 'sheet: ["bg"], pages: [0, 2], first: 100', used: "sprites" },
+  "nes-mmc3": { wall: 'sheet: "bg-common"', part: 'sheet: ["bg-common", "bg-water"], first: 100', used: "spr-main" },
+};
+const FIFTEEN = Object.fromEntries([..."abcdefghijklmno"].map((ink) => [ink, 1]));
+const MODEL = `name: "box", solid: box, inks: { a: [1, 2, 3], b: 3 }`;
+const CHANNEL = "slot: 5, tiles: 32";
+const live = (channel, model, more = "") => `live: { channels: { box: { ${channel} } }, models: [{ ${model} }]${more} }`;
+const BAD_LIVE = [
+  ["a live option it does not know", () => live(CHANNEL, `${MODEL}, yaw: 3`), 'does not know "yaw"'],
+  ["15 inks", () => live(CHANNEL, `${MODEL}, inks: ${JSON.stringify(FIFTEEN)}`), "needs from 1 to 14 inks"],
+  ["a side over 128", () => live(CHANNEL, `${MODEL}, solid: solid(129, 8, 8)`), "a solid is 1 to 128 cells each way"],
+  ["a channel on tiles in use", ({ used }) => live(`slot: 2, tiles: 8, sheet: "${used}"`, MODEL), "are in use"],
+  ["a live solid over its budget", () => live(CHANNEL, `${MODEL}, most: { sprites: 1 }`), "sprites; its budget is 1"],
+  ["an outline in a colour that is not there", () => live(CHANNEL, `${MODEL}, outline: 4`), "outline is a colour from 1 to 3"],
+  ["a live solid named like a register", () => live(CHANNEL, `${MODEL}, name: "size"`), "uses that name itself"],
+  ["a sprite channel that says part", () => live(`${CHANNEL}, part: true`, MODEL), "only a background channel, with a box, can have part"],
+  ["a sheet that is not there",() => live(`${CHANNEL}, sheet: "spr-nowhere"`, MODEL), "there is no tile sheet named spr-nowhere"],
+];
+const BAD_LIVE_HERE = {
+  "nes-nrom": ["a channel in a bank its slot never shows", () => live(`${CHANNEL}, sheet: "sprites", page: 0`, MODEL), "slot 5 always shows page 3"],
+  "nes-mmc3": ["a background that starts at an odd bank", () => live('sheet: "bg-common", page: 1, box: [6, 6]', MODEL), "starts at an even one"],
+};
 const PLAYED_FRAMES = 900;
 const FEWEST_DRAWS = 3000;
 const WRONG = 21;
@@ -162,6 +190,24 @@ emu.addEventCallback(function()
 end, emu.eventType.endFrame)
 `;
 
+function packedProblem(bytes) {
+  const rom = readRom(bytes);
+  const section = bytes.subarray(rom.chrStart + rom.chrSize);
+  if (section.subarray(0, SOLIDS_MARKER.length).toString("latin1") !== SOLIDS_MARKER) return "no marker behind the tile graphics";
+  let read;
+  try {
+    read = readSolids(section, rom.chrSize);
+  } catch (e) {
+    if (!(e instanceof RomError)) throw e;
+    return e.message;
+  }
+  const parts = read.channels.map(({ part, banks }) => (part ? new Set(banks).size : 0)).join();
+  if (parts !== "0,0,2") return `the last channel should be a part in two banks, not ${parts}`;
+  const [pose] = read.models[0].poses;
+  const inks = { 0: 0, ["a".charCodeAt(0)]: 1, ["b".charCodeAt(0)]: 2 };
+  return pose.cells.every((ink, i) => ink === inks[PACKED_BOX.cells[i]]) ? "" : "the cells do not unpack to the original";
+}
+
 function labels(path) {
   const found = readFileSync(path, "utf8").matchAll(/^al ([0-9A-F]+) \.(\w+)$/gm);
   return Object.fromEntries([...found].map(([, at, name]) => [name, parseInt(at, 16)]));
@@ -201,6 +247,25 @@ try {
     const alone = (object) => `${sprites(object)}${template === "nes-nrom" ? `, ${TABLE}` : ""}`;
     for (const [name, stacks, says] of [...BAD.map(([name, object, says]) => [name, alone(object), says]), ...extra]) {
       write(stacks);
+      const { status, text } = node(script);
+      const problem = status === 0 ? "the build went on" : text.includes(says) ? "" : `it does not say "${says}": ${text.trim().split("\n").slice(-2).join(" ")}`;
+      report(`stops at ${name}`, problem);
+    }
+
+    const sheets = LIVE_SHEETS[template];
+    const channels = `channels: { box: { ${CHANNEL} }, wall: { ${sheets.wall}, box: [6, 6] }, top: { ${sheets.part}, box: [6, 2], part: true } }`;
+    write(`${good}, live: { ${channels}, models: [{ ${MODEL} }] }`);
+    const packed = node(script);
+    if (packed.status !== 0) throw new Error(`the build with live solids failed:\n${packed.text}`);
+    const solids = readFileSync(rom);
+    node(script);
+    report("packs the same live solids twice", readFileSync(rom).equals(solids) ? "" : "the ROM differs");
+    report("packs them so that they unpack to the original", packedProblem(solids));
+    const drawn = node(join(game, "tools", "stack-preview.mjs"));
+    report("draws the sheets of the live solids", drawn.status === 0 && existsSync(join(game, "build", "stacks", "live-box.png")) ? "" : drawn.text.trim());
+
+    for (const [name, stacks, says] of [...BAD_LIVE, BAD_LIVE_HERE[template]]) {
+      write(`${good}, ${stacks(sheets)}`);
       const { status, text } = node(script);
       const problem = status === 0 ? "the build went on" : text.includes(says) ? "" : `it does not say "${says}": ${text.trim().split("\n").slice(-2).join(" ")}`;
       report(`stops at ${name}`, problem);

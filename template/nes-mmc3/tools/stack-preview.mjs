@@ -4,9 +4,10 @@
 
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { PngError, writeIndexed } from "./pngio.mjs";
 import { STACKS, bakeStacks, leanShift } from "./stack-bake.mjs";
+import { FULL_TURN, drawSolid } from "./stack-draw.mjs";
 import { StackError } from "./stack-shapes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -155,21 +156,52 @@ function backSheet(set, on) {
   return drawSheet(set.name, [`${set.frames} BANKS, ${set.tiles} OF ${set.most.tiles} TILES IN EACH, NO SPRITES`], groups, on);
 }
 
+// Close to what PocketCart draws, not the same pixels. The second inks take three more colours.
+function liveSheet(model, on) {
+  const { colours = [0x00, 0x10, 0x30], colours2 = colours, second = "", round = "" } = model;
+  const inks = new Map(
+    Object.entries(model.inks).map(([ink, tones]) => {
+      const list = Array.isArray(tones) ? tones : [tones, tones, tones];
+      const shift = second.includes(ink) ? 3 : 0;
+      return [ink.charCodeAt(0), { tones: list.map((tone) => tone && tone + shift), round: round.includes(ink) }];
+    }),
+  );
+  const look = { tilt: 0.5, rise: 1, light: "left", outline: 0, seams: true, shadows: true, hang: false, ...model, inks };
+  const groups = (model.poses ?? [model.solid]).map((solid, pose) => {
+    const pictures = Array.from({ length: PER_ROW }, (_, i) => drawSolid(solid, look, { turn: (i * FULL_TURN) / PER_ROW }));
+    const left = Math.min(...pictures.map((p) => p.left));
+    const top = Math.min(...pictures.map((p) => p.top));
+    const wide = Math.max(1, ...pictures.map((p) => p.left + p.wide - left));
+    const high = Math.max(1, ...pictures.map((p) => p.top + p.high - top));
+    const cells = pictures.map((picture, i) => {
+      const rows = Array.from({ length: high }, () => new Uint8Array(wide));
+      picture.rows.forEach((row, y) => rows[picture.top - top + y].set(row, picture.left - left));
+      return { rows, label: i ? String(i) : `POSE ${pose}` };
+    });
+    return { colours: [...colours, ...colours2], cells };
+  });
+  return drawSheet(model.name, ["LIVE: EIGHT TURNS OF EACH POSE"], groups, on);
+}
+
 const args = parseArgs(process.argv.slice(2));
 const root = resolve(args.game);
 const out = args.out ? resolve(args.out) : join(root, "build", "stacks");
 try {
   const baked = await bakeStacks(root);
   if (!baked) fail(`${relative(process.cwd(), join(root, STACKS))} does not exist`);
-  const made = [...baked.sprites, ...baked.backs];
+  const { default: source } = await import(pathToFileURL(join(root, STACKS)));
+  const made = [
+    ...[...baked.sprites, ...baked.backs].map((one) => ({ name: one.name, file: one.name, draw: one.bands ? spriteSheet : backSheet, one })),
+    ...(source.live?.models ?? []).map((one) => ({ name: one.name, file: `live-${one.name}`, draw: liveSheet, one })),
+  ];
   const names = made.map(({ name }) => name);
   const wrong = args.names.find((name) => !names.includes(name));
   if (wrong) fail(`there is no stack named ${wrong}; there are ${names.join(", ")}`);
   mkdirSync(out, { recursive: true });
-  for (const one of made) {
-    if (args.names.length && !args.names.includes(one.name)) continue;
-    const path = join(out, `${one.name}.png`);
-    writeIndexed(path, (one.bands ? spriteSheet : backSheet)(one, parseInt(args.on, 16)), COLOURS);
+  for (const { name, file, draw, one } of made) {
+    if (args.names.length && !args.names.includes(name)) continue;
+    const path = join(out, `${file}.png`);
+    writeIndexed(path, draw(one, parseInt(args.on, 16)), COLOURS);
     console.log(`Drew ${relative(process.cwd(), path)}`);
   }
   for (const problem of baked.problems) console.log(`Over budget: ${problem}`);

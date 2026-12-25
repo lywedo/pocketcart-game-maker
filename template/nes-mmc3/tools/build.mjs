@@ -4,11 +4,12 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BANK_BYTES, pngToChr } from "./png2chr.mjs";
 import { PngError } from "./pngio.mjs";
+import { liveSection, liveSummary } from "./solid-pack.mjs";
 import { bakeStacks, stackHeader, stackSheets, stackSource, stackSummary } from "./stack-bake.mjs";
 import { StackError } from "./stack-shapes.mjs";
 
@@ -44,7 +45,9 @@ function named(folder, ending) {
     .sort();
 }
 
-/** Joins the tile sheets, writes the names of their banks and returns the size of the tile area. */
+const bankName = (sheet) => `CHR_${sheet.toUpperCase().replaceAll("-", "_")}`;
+
+/** Joins the tile sheets and writes the names of their banks. */
 function buildTiles(home, out, stacks) {
   const folder = join(home, "assets", "chr");
   const sheets = named(folder, ".png").map((name) => ({ name, bytes: null }));
@@ -61,7 +64,7 @@ function buildTiles(home, out, stacks) {
     if (name.startsWith("bg-stack-") && bank % 2) {
       fail(`the sheets before ${name} fill an odd number of banks, but it must start at an even one`);
     }
-    banks.push([`CHR_${name.toUpperCase().replaceAll("-", "_")}`, bank]);
+    banks.push([bankName(name), bank]);
     tiles.push(sheet);
     bank += sheet.length / BANK_BYTES;
   }
@@ -71,12 +74,13 @@ function buildTiles(home, out, stacks) {
   let size = CHR_STEP;
   while (size < used) size *= 2;
   banks.push(["CHR_8K_BANKS", size / CHR_STEP]);
-  writeFileSync(join(ROOT, out, "tiles.chr"), Buffer.concat(tiles, size));
+  const all = Buffer.concat(tiles, size);
+  writeFileSync(join(ROOT, out, "tiles.chr"), all);
   writeFileSync(join(ROOT, out, "chr.inc"), banks.map(([name, value]) => `${name} = ${value}\n`).join(""));
   const defines = banks.map(([name, value]) => `#define ${name} ${value}\n`).join("");
   writeFileSync(join(ROOT, out, "chr.h"), `#ifndef CHR_H\n#define CHR_H\n${defines}#endif\n`);
   console.log(`Tiles: ${used / 1024} KB used of ${size / 1024} KB`);
-  return size;
+  return { tiles: all, bankOf: (sheet) => new Map(banks).get(bankName(sheet)) };
 }
 
 async function buildStacks(home, out) {
@@ -108,13 +112,14 @@ async function build(home, game) {
   const names = [...c, ...assembly].map(({ name }) => name);
   const twice = names.find((name, i) => names.indexOf(name) !== i);
   if (twice) fail(`two sources would both become ${out}/${twice}.o; rename one`);
-  const chrSize = buildTiles(home, out, stacks);
+  const { tiles, bankOf } = buildTiles(home, out, stacks);
+  const section = stacks?.live ? liveSection(stacks.live, bankOf, tiles) : null;
   for (const { name, folder } of c) {
     run("cc65", [...TARGET, "-Oirs", "-I", "src", "-I", out, "-o", `${out}/${name}.c.s`, `${folder}/${name}.c`]);
     run("ca65", [...TARGET, "-o", `${out}/${name}.o`, `${out}/${name}.c.s`]);
   }
   for (const { name, folder } of assembly) {
-    run("ca65", [...TARGET, "-D", "STK_BANKED", "-I", out, "--bin-include-dir", out, "-o", `${out}/${name}.o`, `${folder}/${name}.s`]);
+    run("ca65", [...TARGET, "-D", "STK_BANKED", ...(section ? ["-D", "STK_LIVE"] : []), "-I", out, "--bin-include-dir", out, "-o", `${out}/${name}.o`, `${folder}/${name}.s`]);
   }
   const objects = (onDemand) => [...assembly, ...c].filter(({ name }) => ON_DEMAND.includes(name) === onDemand).map(({ name }) => `${out}/${name}.o`);
   const libraries = ["nes.lib"];
@@ -123,9 +128,13 @@ async function build(home, game) {
     run("ar65", ["r", libraries[0], ...objects(true)]);
   }
   const rom = `${out}/${game}.nes`;
-  const layout = ["-C", "cfg/mmc3.cfg", "-D", `__CHRSIZE__=${chrSize}`];
+  const layout = ["-C", "cfg/mmc3.cfg", "-D", `__CHRSIZE__=${tiles.length}`];
   run("ld65", [...layout, "-m", `${out}/${game}.map`, "-Ln", `${out}/${game}.lbl`, "-o", rom, ...objects(false), ...libraries]);
 
+  if (section) {
+    appendFileSync(join(ROOT, rom), section);
+    for (const line of liveSummary(stacks.live, section.length)) console.log(line);
+  }
   const bytes = readFileSync(join(ROOT, rom));
   console.log(`Built ${relative(process.cwd(), join(ROOT, rom))}: ${bytes.length} bytes, sha256 ${createHash("sha256").update(bytes).digest("hex")}`);
 }

@@ -4,11 +4,12 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pngToChr } from "./png2chr.mjs";
 import { PngError } from "./pngio.mjs";
+import { liveSection, liveSummary } from "./solid-pack.mjs";
 import { bakeStacks, placeTiles, stackHeader, stackSource, stackSummary } from "./stack-bake.mjs";
 import { StackError } from "./stack-shapes.mjs";
 
@@ -18,6 +19,9 @@ const BUILD = "build";
 const TARGET = ["-t", "nes"];
 const NOT_TILES = ["cover"];
 const SPRITE_SHEET = "sprites";
+// The two tile tables, in the order src/chr.s puts them in the ROM, four 1 KB banks each.
+const TABLES = ["bg", SPRITE_SHEET];
+const TABLE_BANKS = 4;
 // Linked from a library, so a game that never calls one does not carry it.
 const ON_DEMAND = ["stack"];
 
@@ -51,6 +55,31 @@ async function buildStacks() {
   return stacks;
 }
 
+const bankOf = (sheet) => (TABLES.includes(sheet) ? TABLES.indexOf(sheet) * TABLE_BANKS : undefined);
+
+// No bank switching: sprite slot s always shows 1 KB page s - 2 of the sprite table, so a channel writes there.
+function fixedChannel(channel) {
+  const { name, kind, slot, sheets, pages, own } = channel;
+  const sprite = kind === 0;
+  if (own) {
+    if (pages[0]) fail(`live channel ${name}: page goes with sheet; leave it out`);
+    return { ...channel, sheets: [SPRITE_SHEET], pages: [slot - 2] };
+  }
+  if (sheets.some((sheet) => bankOf(sheet) === undefined)) return channel;
+  if (sprite && (sheets[0] !== SPRITE_SHEET || pages.some((page) => page !== slot - 2))) {
+    fail(`live channel ${name}: slot ${slot} always shows page ${slot - 2} of assets/${SPRITE_SHEET}.png here; leave out sheet and page`);
+  }
+  if (!sprite && (sheets.some((sheet) => sheet !== TABLES[0]) || pages.some((page) => page !== 0 && page !== 2))) {
+    fail(`live channel ${name}: a background channel writes into assets/${TABLES[0]}.png, page 0 or 2`);
+  }
+  return channel;
+}
+
+function packSolids(live) {
+  const tiles = Buffer.concat(TABLES.map((name) => readFileSync(join(ROOT, BUILD, `${name}.chr`))));
+  return liveSection({ ...live, channels: live.channels.map(fixedChannel) }, bankOf, tiles);
+}
+
 async function build() {
   const sheets = named("assets", ".png").filter((name) => !NOT_TILES.includes(name));
   const assembly = named("src", ".s").map((name) => ({ name, folder: "src" }));
@@ -69,12 +98,13 @@ async function build() {
     if (stacks && name === SPRITE_SHEET) placeTiles(stacks, tiles, `assets/${name}.png`);
     writeFileSync(join(ROOT, BUILD, `${name}.chr`), tiles);
   }
+  const section = stacks?.live ? packSolids(stacks.live) : null;
   for (const name of c) {
     run("cc65", [...TARGET, "-Oirs", "-I", BUILD, "-o", `${BUILD}/${name}.c.s`, `src/${name}.c`]);
     run("ca65", [...TARGET, "-o", `${BUILD}/${name}.o`, `${BUILD}/${name}.c.s`]);
   }
   for (const { name, folder } of assembly) {
-    run("ca65", [...TARGET, "--bin-include-dir", BUILD, "-o", `${BUILD}/${name}.o`, `${folder}/${name}.s`]);
+    run("ca65", [...TARGET, ...(section ? ["-D", "STK_LIVE"] : []), "--bin-include-dir", BUILD, "-o", `${BUILD}/${name}.o`, `${folder}/${name}.s`]);
   }
   const objects = (onDemand) => [...assembly.map(({ name }) => name), ...c].filter((name) => ON_DEMAND.includes(name) === onDemand).map((name) => `${BUILD}/${name}.o`);
   const libraries = ["nes.lib"];
@@ -85,6 +115,10 @@ async function build() {
   const rom = `${BUILD}/${GAME}.nes`;
   run("ld65", ["-C", "cfg/nrom256.cfg", "-m", `${BUILD}/${GAME}.map`, "-Ln", `${BUILD}/${GAME}.lbl`, "-o", rom, ...objects(false), ...libraries]);
 
+  if (section) {
+    appendFileSync(join(ROOT, rom), section);
+    for (const line of liveSummary(stacks.live, section.length)) console.log(line);
+  }
   const bytes = readFileSync(join(ROOT, rom));
   console.log(`Built ${relative(process.cwd(), join(ROOT, rom))}: ${bytes.length} bytes, sha256 ${createHash("sha256").update(bytes).digest("hex")}`);
 }

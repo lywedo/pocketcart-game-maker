@@ -8,5 +8,6 @@
 | `tools/font8x8_basic.h` | Font data | Daniel Hepper | Copied unchanged | Public domain, same source |
 | `src/`, `cfg/`, `tools/*.mjs`, `test/`, `game.json` | Code and text | Claude (Anthropic), directed by lywedo, 2026-12-22 and 2026-12-23 | Written as text | Original |
 | `src/stack.s`, `src/stack.h`, `tools/stack-*.mjs` | Code | Claude (Anthropic), directed by lywedo, 2026-12-25 | Written as text | Original. The idea of drawing a pile of slices was studied in ply2d by Daniel White (MIT licence), <https://github.com/danielwh2/ply2d>; no code or art was taken from it |
+| `tools/solid-pack.mjs` | Code | Claude (Anthropic), directed by lywedo, 2026-12-26 | Written as text | Original |
 
 A game started from this template replaces both tile sheets, the cover and this table with its own.

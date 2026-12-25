@@ -117,7 +117,7 @@ for (const entry of list?.games ?? []) {
       for (const p of reportProblems(folder, facts.sha256, pkg)) note(id, p);
     } catch (e) {
       if (!(e instanceof RomError)) throw e;
-      note(id, `${releaseFile(id)} is not an NES file PocketCart can read: ${e.message}`);
+      note(id, `${releaseFile(id)} cannot be listed: ${e.message}`);
     }
   }
   const changed = changedBuildFiles(folder, id);

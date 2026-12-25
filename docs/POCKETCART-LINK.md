@@ -1,10 +1,10 @@
-# PocketCart Link, version 3
+# PocketCart Link, version 4
 
-PocketCart Link is a four-byte port that a game can use to talk to the emulator it is running on. Only [PocketCart](https://game.lywedo.com/) answers it. On any other emulator, and on a real console, the port is simply not there: reads return nothing useful, writes go nowhere, and the game carries on.
+PocketCart Link is a small port that a game can use to talk to the emulator it is running on. Only [PocketCart](https://game.lywedo.com/) answers it. On any other emulator, and on a real console, the port is simply not there: reads return nothing useful, writes go nowhere, and the game carries on.
 
 That is the whole idea: one ROM that runs everywhere, with extras where PocketCart is the host.
 
-Version 2 added **haptic cues**: the game names what just happened (a light hit, a knockout) and the host turns it into a vibration pattern. Version 3 adds **panel effects**: the area around the game's picture can flash, shake, glow or change colour. Games built for an earlier version run unchanged.
+Version 2 added **haptic cues**: the game names what just happened (a light hit, a knockout) and the host turns it into a vibration pattern. Version 3 adds **panel effects**: the area around the game's picture can flash, shake, glow or change colour. Version 4 adds **live solids**: a helper chip that draws a game's 3D objects from any side into its tiles. Games built for an earlier version run unchanged.
 
 ## Switching it on
 
@@ -23,8 +23,10 @@ The port lives at `$4100` to `$4103`, in the address range the console leaves to
 |---|---|---|
 | `$4100` | `$50` (the letter P) | An **event** code, from the game to the host |
 | `$4101` | `$43` (the letter C) | **Rumble**: shake the device for this many frames |
-| `$4102` | Link version: `$03` | A **haptic cue** code (version 2 and up) |
-| `$4103` | What the host can do: bit 0 events, bit 1 rumble, bit 2 haptic cues, bit 3 panel effects. Version 3 reads `$0F` | A **panel effect** code (version 3 and up) |
+| `$4102` | Link version: `$04` | A **haptic cue** code (version 2 and up) |
+| `$4103` | What the host can do: bit 0 events, bit 1 rumble, bit 2 haptic cues, bit 3 panel effects, bit 4 live solids. Reads `$0F`, or `$1F` for a ROM that carries solids | A **panel effect** code (version 3 and up) |
+
+A ROM with [live solids](#live-solids-version-4) has a few more registers, at `$4110` to `$411B` and `$4200` to `$42FF`.
 
 The read values are constant, so they never change what a game does from one run to the next. Save states, rewind and replays are not affected by the port.
 
@@ -116,6 +118,42 @@ Test tools record every effect with the frame it arrived on; `pcart-check` compa
 ## Rumble
 
 Writing 1 to 60 to `$4101` asks the host to vibrate the device for that many frames (60 frames is one second; larger values are cut to 60). It follows the same "Game vibration" switch. New games should send haptic cues instead; rumble stays so that version 1 games keep working.
+
+## Live solids (version 4)
+
+A game can carry voxel models behind its tile graphics. PocketCart's solid chip draws them from any side, while the game runs, into ordinary 8 by 8 tiles, which the game shows as ordinary sprites or background. [SPRITE-STACKING.md](SPRITE-STACKING.md#live-solids) says how to make them, and the templates' `stack.h` names the registers.
+
+PocketCart fits the chip when the ROM has Link (mapper 0 or 4 and the marker), has tile graphics ROM, and carries a readable solid section straight after it. The build writes that section; it starts with the ASCII bytes `PCART-SOLID-1`. Only then is bit 4 of `$4103` set. Ask for it (`solid_ready()` does) after checking that the version is 4 or more.
+
+Models are numbered from 1. A **channel**, numbered from 0, is a place for tiles that the ROM declares: part of a sprite bank, or a box in a background bank.
+
+| Write | Meaning | 0 means |
+|---|---|---|
+| `$4110` | Which channel the writes and reads below are about, 0 to 31 | |
+| `$4111` | Model. **This sets all the registers below back to neutral** | no solid: an empty sprite list, or a background channel's own tiles again. A number with no model counts as 0 |
+| `$4112` | Pose; larger numbers wrap round | the first |
+| `$4113`, `$4114`, `$4115` | Yaw, tip and roll, 256 to a full turn. A growing yaw turns it clockwise seen from above | as made |
+| `$4116`, `$4117` | Size and height, where 128 is as made | 128 |
+| `$4118` | Where round the solid the light stands | the model's own light |
+| `$4119` | Shade: 1 one tone lighter, 2 one tone darker | as it is |
+| `$411A` | Crumble: how much has fallen away | whole |
+| `$411B` | Layer: 1 only the first inks, 2 only the second inks | both |
+
+| Read | Gives |
+|---|---|
+| `$4110` | The 1 KB tile bank that the chosen channel writes |
+| `$4111` | The sprite slot, 2 to 5, where a sprite channel's bank belongs |
+| `$4200` to `$42FF` | For a sprite channel, the sprite list of what was just set. Reading `$4200` makes it |
+
+The list has the form of the lists that `stack-bake.mjs` writes: the number of sprites, then for each band of 8 lines its height and, for each sprite, its place across, tile and attribute (`$10` marks the last of a band), and a 0 at the end. Heights and places count from where the object stands.
+
+### When tiles change
+
+New tiles go in when the program writes `$4014`, the sprite DMA, so tiles and sprites change in the same picture, and a late frame shows the old one. Only the channels used since the last DMA change: a sprite channel whose list was read, a background channel whose model was written. A channel you leave alone keeps what it shows. Save states and rewind keep the channels, and a reset puts the ROM's own tiles back.
+
+### Other emulators
+
+They have none of this. `solid_ready()` is 0 there, writes to these addresses go nowhere, and emulators that load a ROM by its header ignore the bytes behind the tile graphics. So the game must look and play properly without the chip.
 
 ## Rules for games
 

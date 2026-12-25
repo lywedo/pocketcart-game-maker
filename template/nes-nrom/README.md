@@ -30,6 +30,7 @@ Needs Node.js 22 or newer and cc65 2.19. The container in [pocketcart-game-maker
 | `tools/png2chr.mjs`, `tools/pngio.mjs` | Turn a tile sheet into the console's tile format during the build |
 | `tools/make-art.mjs` | Redraws the template's own two sheets and its cover (`node tools/make-art.mjs`); a real game brings its own art |
 | `tools/stack-shapes.mjs`, `tools/stack-draw.mjs`, `tools/stack-bake.mjs` | Turn the slices in a game's `art/stacks.mjs` into tiles and sprite lists during the build |
+| `tools/solid-pack.mjs` | Packs the live solids of `art/stacks.mjs` behind the tile graphics |
 | `tools/stack-preview.mjs` | Draws every view of the stacked objects into `build/stacks/` |
 | `test/gates.json` | The scripted runs `pcart-check` plays on PocketCart |
 
@@ -64,7 +65,7 @@ void main(void) {
 
 ### Objects that look 3D
 
-One or two small objects can turn and lean. Describe each as slices in `art/stacks.mjs`, say there which of the 256 sprite tiles are free, and draw it with `stk_draw()` from `stack.h`. A game without that file is not changed by it. In pocketcart-game-maker, `docs/SPRITE-STACKING.md` has a whole example.
+One or two small objects can turn and lean. Describe each as slices in `art/stacks.mjs`, say there which of the 256 sprite tiles are free, and draw it with `stk_draw()` from `stack.h`. A game without that file is not changed by it. On PocketCart an object can also be live, turning to any angle: a live channel writes into empty tiles of the two sheets. In pocketcart-game-maker, `docs/SPRITE-STACKING.md` has a whole example of both.
 
 ### Cheats
 
